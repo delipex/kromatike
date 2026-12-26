@@ -497,7 +497,7 @@ const MINIATURAS = {
   carregar() {
     return this.pedido ||= new Promise((ok) => {
       const s = document.createElement('script');
-      s.src = 'src/icones-colecoes.js?v=b149';
+      s.src = 'src/icones-colecoes.js?v=b150';
       s.onload = () => { this.preencher(); ok(true); };
       s.onerror = () => { s.remove(); setTimeout(() => { this.pedido = null; }, 3000); ok(false); };
       document.head.append(s);
@@ -567,9 +567,8 @@ function compararItensHtml(novo, equipado) {
   const chaves = [...new Set([...Object.keys(aNovo), ...Object.keys(aEq)])];
   const fmt = (k, d) => {
     const s = d > 0 ? '+' : '';
-    if (k === 'dano') return `${s}${(d * 100).toFixed(1).replace('.0', '')}% dano`;
-    if (k === 'critico') return `${s}${(d * 100).toFixed(1).replace('.0', '')}% crit`;
-    if (k === 'reducao') return `${s}${(d * 100).toFixed(1).replace('.0', '')}% def`;
+    const nomePct = { dano: 'dano', critico: 'crit', reducao: 'def' }[k];
+    if (nomePct) return `${s}${(d * 100).toFixed(1).replace('.0', '').replace('.', ',')}% ${nomePct}`;
     if (k === 'vida') return `${s}${Math.round(d)} vida`;
     if (k === 'energia') return `${s}${Math.round(d)} EN`;
     if (k === 'vidaPct' || k === 'xpPct') return `${s}${Math.round(d * 100)}% ${k === 'xpPct' ? 'XP' : 'vida'}`;
@@ -598,10 +597,11 @@ function textoCusto(p, custo) {
 
 function textoFaixa(r) {
   return Object.entries(r.atributos).map(([k, [a, b]]) => {
-    if (k === 'dano') return `+${Math.round(a * 100)} a ${Math.round(b * 100)}% dano`;
-    if (k === 'vida') return `+${a} a ${b} vida`;
-    if (k === 'critico') return `+${Math.round(a * 100)} a ${Math.round(b * 100)}% crítico`;
-    if (k === 'reducao') return `-${Math.round(a * 100)} a ${Math.round(b * 100)}% dano recebido`;
+    const faixa = (c) => { const [x, y] = [a, b].map((v) => (v * c).toFixed(1).replace('.0', '').replace('.', ',')); return x === y ? x : `${x} a ${y}`; };
+    if (k === 'dano') return `+${faixa(100)}% dano`;
+    if (k === 'vida') return `+${faixa(1)} vida`;
+    if (k === 'critico') return `+${faixa(100)}% crítico`;
+    if (k === 'reducao') return `-${faixa(100)}% dano recebido`;
     if (k === 'matiz') return `+${a} a ${b} pontos na sua matiz principal`;
     return k;
   }).join(', ');

@@ -12,8 +12,10 @@ for(const [id,z] of Object.entries(ctx.z))for(const m of z.monstros)assert.ok(R.
 for(const tipo of ['gargula_prisma_elite','tita_cristal_elite','cacador_cinzento_elite'])assert.ok(ctx.z.serra_prisma.monstros.some(m=>m.tipo===tipo),tipo);
 assert.equal(new Set(R.ARSENAL.map(it=>it.codigo)).size,880);
 const rows=new Map(), rooms=new Map(),copy=structuredClone;
+// jsonb: os campos voltam do banco em outra ordem
+const comoBanco=(v)=>{const f=(x)=>Array.isArray(x)?x.map(f):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,f(x[k])])):x;return f(JSON.parse(JSON.stringify(v)));};
 const admin={from(t){let key;return {select(){return this},eq(k,v){key=v;return this},maybeSingle(){return {data:copy(rooms.get(key))}},in(k,ids){return {data:ids.map(id=>copy(rows.get(id)))}}}},rpc(name,{sala,versao_atual,conteudo,fichas}){
-assert.equal(rooms.get(sala)?.versao||0,versao_atual);rooms.set(sala,JSON.parse(JSON.stringify({versao:versao_atual+1,dados:conteudo,expira:new Date(Date.now()+1800000)})));
+assert.equal(rooms.get(sala)?.versao||0,versao_atual);rooms.set(sala,comoBanco({versao:versao_atual+1,dados:conteudo,expira:new Date(Date.now()+1800000)}));
 for(let f of fichas)Object.assign(rows.get(f.id),copy(f));return {}}};
 const zona='serra_prisma',idx=ctx.z[zona].monstros.findIndex(m=>m.tipo==='mae_prisma');
 const ids=['guardiao','lamina','atirador','tecelao'].map((classe,i)=>{
@@ -60,11 +62,42 @@ let opts={zonas:ctx.z,rnd:()=>.32,agora:Date.now(),novaSemente:()=>4321};
   }
   const lamina=R.parearItem({id:'teste',tipoEquip:'adagas',slot:'arma',nivelReq:35,raridade:'raro',aprimoramento:4,
     atributos:{dano:.394,critico:.066,matiz:5},runa:'runa_rubro'});
-  assert.equal(lamina.referenciaPX,'PX111');assert.equal(lamina.baseEngaste.dano,.08);
-  assert.equal(R.valorItem(lamina,'matiz'),5);assert.equal(Math.round(1000*R.valorItem(lamina,'dano')),146);
+  assert.equal(lamina.referenciaPX,'PX111');assert.equal(lamina.baseEngaste.dano,.082);
+  assert.equal(R.valorItem(lamina,'matiz'),5);assert.equal(Math.round(1000*R.valorItem(lamina,'dano')),148);
   q.inventario.itens=[lamina];
   assert.ok(ctx.ac.executar(q,'engastar',{item:'teste',oficina:'ferreiro',runa:null},opts).erro);
   console.log('Neutralidade, equivalência PX e 12 runas OK');
+  // progressão: toda peça de nível maior supera a de nível menor do mesmo modelo, e cada raridade supera a anterior
+  {
+    const supera=(a,b,msg)=>{const ks=Object.keys(b);assert.ok(ks.every(k=>a[k]>=b[k])&&ks.some(k=>a[k]>b[k]),msg+' '+JSON.stringify(b)+' → '+JSON.stringify(a));};
+    const familias={};
+    for(const it of R.ARSENAL)(familias[it.codigo&&it.slot+it.tipoEquip+Object.keys(it.atributos)+it.nome.split(' d')[0]]||=new Map()).set(it.nivelReq,it.atributos);
+    let pares=0;
+    for(const [f,m] of Object.entries(familias)){const L=[...m].sort((a,b)=>a[0]-b[0]);for(let i=1;i<L.length;i++){supera(L[i][1],L[i-1][1],f+' Nv '+L[i][0]);pares++;}}
+    assert.ok(pares>300,'poucas famílias comparadas '+pares);
+    for(const it of R.ARSENAL)for(let i=1;i<6;i++)if(it.nivelReq>=(i>3?40:i>2?30:15))supera(R.naRaridade(it.atributos,R.ORDEM_RARIDADES[i]),R.naRaridade(it.atributos,R.ORDEM_RARIDADES[i-1]),it.nome+' '+R.ORDEM_RARIDADES[i]);
+    // conjunto: o bônus em porcentagem nunca cai com o nível
+    const topo={};for(const it of R.ARSENAL){const c=R.CONJUNTOS[it.conjunto],n=c.niveis[2].bonus;for(const [k,v] of Object.entries(n)){const ch=Object.keys(n)+k;assert.ok(v>=(topo[ch]||0),c.nome+' '+k);topo[ch]=v;}}
+    // oficina: mesma vaga e mesmo modelo, a receita de nível maior nunca perde no que a anterior já dava pela tabela
+    const vagas={};for(const r of Object.values(R.RECEITAS))if(R.emUso(r))(vagas[r.slot+r.tipoEquip+(r.classe||'')+(r.modelo||'')]||=[]).push(r);
+    for(const L of Object.values(vagas))for(const a of L)for(const b of L)if(R.nivelRequeridoEquip(a)>R.nivelRequeridoEquip(b)){
+      const base=R.ARSENAL.find(x=>x.slot===a.slot&&x.tipoEquip===a.tipoEquip&&(!a.modelo||x.nome.startsWith(a.modelo+' '))).atributos;
+      for(const k of Object.keys(base))assert.ok(a.atributos[k][1]>=b.atributos[k][1],a.nome+' perde de '+b.nome+' em '+k);}
+    // relíquia: supera o drop do mesmo nível e raridade, e não passa da mesma raridade 10 níveis acima
+    const P={dano:()=>1,critico:()=>.5,reducao:()=>1.1,vida:n=>1/(60+14*n)},F=(a,n)=>Object.entries(a).reduce((t,[k,v])=>t+(Array.isArray(v)?v[1]:v)*P[k](n),0);
+    for(const [id,r] of Object.entries(R.RELIQUIAS)){
+      const iguais=R.ARSENAL.filter(a=>a.nivelReq===60&&a.slot===r.slot&&a.tipoEquip===r.tipoEquip&&Object.keys(a.atributos).every(k=>r.atributos[k]));assert.ok(iguais.length,id);
+      const n=r.nivelReq,m=R.MULT_RARIDADE[r.raridade],raro=x=>F(iguais[0].atributos,n)*x/60*m;
+      assert.ok(F(r.atributos,n)>raro(n),id+' fraca');assert.ok(F(r.atributos,n)<=raro(n+10)*1.02,id+' forte demais '+(F(r.atributos,n)/raro(1)).toFixed(1));}
+    // peças já ganhas acompanham a tabela uma vez só, com a runa e a melhoria
+    const velho=(o)=>({id:'v',nome:'Botas de Caça do Vazio',slot:'botas',tipoEquip:'couro',nivelReq:35,raridade:'raro',generalista:true,aprimoramento:4,runa:'runa_violeta',baseEngaste:{critico:.088,dano:.189,vida:19},atributos:{critico:.118,dano:.189,vida:19,matiz:5},...o});
+    const lv=(it)=>R.normalizar({classe:'lamina',nivel:44,inventario:{itens:[it]}}).inventario.itens[0];
+    const v1=lv(velho({}));assert.ok(v1.baseEngaste.dano<.06&&Math.abs(v1.atributos.critico-v1.baseEngaste.critico-.03)<1e-9&&v1.atributos.matiz===5&&v1.aprimoramento===4);
+    assert.deepEqual(copy(lv(copy(v1))),copy(v1));
+    const elmo={id:'e',nome:'Presente',slot:'elmo',tipoEquip:'livre',nivelReq:40,raridade:'lendario',atributos:{dano:.1,vida:110},aprimoramento:0};assert.deepEqual(copy(lv(copy(elmo)).atributos),elmo.atributos);
+    const p18=lv({id:'c',codigo:'PX018',nome:'Anel da Seiva',slot:'anel',tipoEquip:'livre',nivelReq:10,raridade:'raro',atributos:{dano:.01,critico:.01},aprimoramento:0});assert.equal(p18.atributos.dano,.015);
+    console.log('Progressão dos itens OK',pares,'comparações');
+  }
   // curva: sempre sobe, com acréscimo cada vez maior, fácil no começo e difícil só no fim: umas 20 lutas no Nv 20, 60 no 40 e 160 no 59, contra o melhor monstro comum dos mapas abertos
   const abertos=[...new Set(Object.values(ctx.z).filter(z=>!z.dungeon).flatMap(z=>z.monstros.map(m=>m.tipo)))].map(t=>R.MONSTROS[t]).filter(m=>!m.raid&&!m.chefe&&!m.minichefe&&!m.variante);
   let lutas=0;const fez=[];
@@ -174,7 +207,7 @@ let opts={zonas:ctx.z,rnd:()=>.32,agora:Date.now(),novaSemente:()=>4321};
   console.log('Contratos, curva e masmorras OK');
 }
 async function post(i,d){
-const res=await ctx.sessaoPX(admin,copy(rows.get(ids[i])),d,opts);
+const res=await ctx.sessaoPX(admin,R.normalizar(copy(rows.get(ids[i]))),d,opts);
 const json=await res.json();assert.ok(json.resposta,JSON.stringify(json).slice(0,200));return json.resposta;}
 let total=0;
 for(const id of ids)for(let i=0;i<32;i++){

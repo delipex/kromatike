@@ -162,6 +162,9 @@ async function sessaoPX(admin,p,d,ctx) {
   }
   if(!s.fim && op==='cancelar' && !s.arena) {s.fim='Cancelado'; gravar=true;}
   if(!s.fim && s.tipo==='troca') {
+    // o banco guarda os campos em outra ordem: compara o conteúdo, não a ordem
+    const emOrdem=(v)=>v && typeof v==='object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,emOrdem(v[k])])) : v;
+    const mesmaPeca=(a,b)=>JSON.stringify(emOrdem(a))===JSON.stringify(emOrdem(b));
     const livre=(q,it)=>it && !Object.values(q.equipados).includes(it.id) && !it.vinculado && !it.intransferivel && !it.missao;
     if(agora>s.ate) {s.fim='Troca expirada'; gravar=true;}
     else if(['ofertar','confirmar'].includes(op)) {
@@ -183,7 +186,7 @@ async function sessaoPX(admin,p,d,ctx) {
             const sair=s.ofertas[q.id], entrar=s.ofertas[ids.find(x=>x!==q.id)];
             for(const it of sair) {
               const real=q.inventario.itens.find(a=>a.id===it.id);
-              exigirPX(livre(q,real) && JSON.stringify(real)===JSON.stringify(it),'Item alterado. Refazer oferta.');
+              exigirPX(livre(q,real) && mesmaPeca(real,it),'Item alterado. Refazer oferta.');
             }
             exigirPX(REGRAS.itensNaMochila(q)-sair.length+entrar.length<=REGRAS.MAX_MOCHILA,'Falta espaço na mochila.');
             q.inventario.itens=q.inventario.itens.filter(i=>!sair.some(a=>a.id===i.id));
