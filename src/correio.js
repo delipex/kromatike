@@ -11,12 +11,13 @@
 // (d25-1 vira d25-2), para o aviso voltar a aparecer. No máximo 9 linhas curtas por dia.
 const CORREIO = (() => {
   const NOVIDADES = [
-    { id: 'd26-2', data: '26/12/2026', titulo: 'Templário, equipamentos e o chão das lutas', itens: [
+    { id: 'd26-3', data: '26/12/2026', titulo: 'Templário, equipamentos e o chão das lutas', itens: [
       'Guardião: o Baluarte agora é Templário, e no nível 50 vira Paladino. Ele luta na frente e também cura aliados.',
       'Habilidades novas do Templário: Mão consagrada (nível 41) e Absolvição (nível 50). Armadura, símbolo e efeitos também são novos.',
       'Lutas: chamas, gelo, água, armadilhas, estandarte e criaturas invocadas ganharam desenho novo.',
       'Equipamentos: toda peça de nível maior agora é melhor que a de nível menor da mesma raridade. Vale para monstros, chefes e oficina.',
       'As peças que você já tem foram acertadas pela tabela nova. Algumas antigas eram fortes demais para o nível e perderam força. Runas e aprimoramentos continuam iguais.',
+      'Jogo mais leve: o mapa agora desenha só o que aparece na sua tela. Ajuda principalmente nas dungeons e em celular mais simples.',
     ] },
     { id: 'd25-4', data: '25/12/2026', titulo: 'Missões, Torre, reino e telas novas', itens: [
       'Lutas: ficam mais difíceis aos poucos, do nível 10 ao 60. Monstro sozinho tem mais vida, bate mais e entra em fúria. Em grupo, a jogada dos aliados aparece bem mais rápido.',

@@ -38,6 +38,68 @@ function zoomMinMundo() {
 }
 function zoomMaxMundo() { return zoomDoMundo() + 1; }
 
+// Desenha só o que está na tela, com folga para tremor de câmera e brilhos. Não esconde nem para nada: monstros, nomes e jogadores
+// fora da tela continuam andando e recebendo os avisos da rede; eles só ficam de fora do desenho deste quadro.
+// Tipo sem tamanho conhecido (traços, grupos, partículas) é sempre desenhado.
+const TIPOS_COM_TAMANHO = new Set(['Image', 'Sprite', 'Text', 'Ellipse', 'RenderTexture']);
+const FOLGA_DA_TELA = 96;
+// Traços fixos do mapa em blocos de casas: cada bloco sabe onde fica, e o que está fora da tela não é redesenhado.
+// Devolve quem entrega o traço da casa (x, y); 'alcance' é o quanto o desenho passa do centro dela.
+const CASAS_DO_BLOCO = 7;
+function tracosEmBlocos(cena, profundidade, alcance = 48) {
+  const blocos = new Map(), traco = (x, y) => {
+    const cx = Math.floor(x / CASAS_DO_BLOCO), cy = Math.floor(y / CASAS_DO_BLOCO), k = cy * MAP_SIZE + cx;
+    let g = blocos.get(k);
+    if (!g) {
+      blocos.set(k, g = cena.add.graphics().setDepth(profundidade));
+      g.limites = [cx * CASAS_DO_BLOCO * TILE_W - alcance, cy * CASAS_DO_BLOCO * LINHA_H - alcance, (cx + 1) * CASAS_DO_BLOCO * TILE_W + alcance, (cy + 1) * CASAS_DO_BLOCO * LINHA_H + alcance];
+    }
+    return g;
+  };
+  traco.limpar = () => blocos.forEach((g) => g.clear());
+  return traco;
+}
+function soNaTela(objetos, camera) {
+  const v = camera.worldView, x0 = v.x - FOLGA_DA_TELA, y0 = v.y - FOLGA_DA_TELA, x1 = v.right + FOLGA_DA_TELA, y1 = v.bottom + FOLGA_DA_TELA;
+  return objetos.filter((o) => {
+    const l = o.limites;
+    if (l) return l[2] >= x0 && l[0] <= x1 && l[3] >= y0 && l[1] <= y1 && o.willRender(camera);
+    if (TIPOS_COM_TAMANHO.has(o.type) && o.scrollFactorX === 1 && o.scrollFactorY === 1) {
+      const w = Math.abs(o.displayWidth), h = Math.abs(o.displayHeight);
+      if (o.rotation || o.scaleX < 0 || o.scaleY < 0) { // girado ou espelhado: vale o alcance para qualquer lado
+        const r = w + h;
+        if (o.x + r < x0 || o.x - r > x1 || o.y + r < y0 || o.y - r > y1) return false;
+      } else {
+        const e = o.x - w * o.originX, t = o.y - h * o.originY;
+        if (e + w < x0 || e > x1 || t + h < y0 || t > y1) return false;
+      }
+    }
+    return o.willRender(camera);
+  });
+}
+// O Phaser usa um arredondamento só para o lote inteiro: o do último objeto dele. Uma sombra entrando na tela mudava a borda das árvores em 1 ponto.
+// No mapa, imagem (ponto inteiro) e traço (sem arredondar) ficam em lotes separados: o mesmo objeto sai sempre igual, com ou sem os vizinhos.
+function lotesDoMapa(cena) {
+  const p = cena.sys.renderer.pipelines?.MULTI_PIPELINE;
+  if (!p) return;
+  if (p.separar === undefined) {
+    const quer = (arredonda) => {
+      const s = p.currentShader, u = s.uniforms.uRoundPixels;
+      if (!u || !!u.value1 === arredonda) return;
+      if (p.vertexCount > 0) p.flush();
+      s.set1i('uRoundPixels', arredonda);
+    };
+    for (const [arredonda, nomes] of [[true, ['batchSprite', 'batchTexture']], [false, ['batchFillRect', 'batchFillTriangle', 'batchFillPath', 'batchLine', 'batchTri']]]) for (const nome of nomes) {
+      const original = p[nome];
+      p[nome] = function () { if (p.separar) quer(arredonda); return original.apply(p, arguments); };
+    }
+  }
+  p.separar = false;
+  const liga = () => { p.separar = true; }, desliga = () => { p.separar = false; };
+  cena.events.on('prerender', liga).on('render', desliga);
+  cena.events.once('shutdown', () => { cena.events.off('prerender', liga).off('render', desliga); p.separar = false; });
+}
+
 // Grade hexagonal "pontuda": fileiras ímpares deslocadas meia casa para a direita.
 // Casa (x, y) → posição na tela (centro do hexágono)
 function isoParaTela(x, y) {
@@ -414,6 +476,8 @@ class CenaMundo extends Phaser.Scene {
 
     this.cameras.main.startFollow(this.jogador, true, 0.12, 0.12);
     this.cameras.main.setZoom(zoomDoMundo());
+    this.cameras.getVisibleChildren = soNaTela;
+    lotesDoMapa(this);
     // a câmera respeita as bordas do mapa com folga para a HUD nunca tampar a extremidade inferior/superior/lateral
     this.prenderCamera();
     // Atualiza barra de vida fora de combate conforme a regeneração natural de descanso
@@ -584,13 +648,13 @@ class CenaMundo extends Phaser.Scene {
       for (const [x, y] of [[20, 14], [96, 40], [150, 78], [48, 96], [118, 130], [8, 144]]) for (const [a, b] of [[2, 0], [4, 0], [10, 0], [12, 0], [0, 2], [6, 2], [8, 2], [14, 2]]) g.fillRect(x + a, y + b, 2, 2);
     });
     this.add.tileSprite(x0 - F, y0 - F, totalW + 2 * F, totalH + 2 * F, mar).setOrigin(0, 0).setDepth(-10005);
-    const lados = Object.fromEntries((cfg.saidas || []).map((s) => [s.lado, { ...ZONAS[s.para], id: s.para }])), g = this.add.graphics().setDepth(-10004);
+    const lados = Object.fromEntries((cfg.saidas || []).map((s) => [s.lado, { ...ZONAS[s.para], id: s.para }]));
     // praia e águas rasas nos lados que dão para o mar; sobem pelas quinas
     const casas = [];
     for (let i = 0; i < MAP_SIZE; i++) { if (!lados.norte) casas.push([i, 0]); if (!lados.sul) casas.push([i, MAP_SIZE - 1]); if (!lados.oeste) casas.push([0, i]); if (!lados.leste) casas.push([MAP_SIZE - 1, i]); }
     const jogo = (x, y) => { const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return h - Math.floor(h); };
-    for (const [r, cor] of [[108, 0x22486c], [72, 0x32628a], [44, 0x5892b0]]) { g.fillStyle(cor, 1); for (const [x, y] of casas) { const p = isoParaTela(x, y), k = r * (0.75 + jogo(x >> 1, y >> 1) * 0.5); g.fillEllipse(p.x, p.y, k * 2, k * 1.15, 14); } }
-    g.fillStyle(0xcebe94, 1); for (const [x, y] of casas) { const p = isoParaTela(x, y); g.fillPoints(pontosHex(p.x, p.y, -9 - jogo(x, y) * 7), true); }
+    for (const [r, cor] of [[108, 0x22486c], [72, 0x32628a], [44, 0x5892b0]]) { const faixa = tracosEmBlocos(this, -10004, 220); for (const [x, y] of casas) { const p = isoParaTela(x, y), k = r * (0.75 + jogo(x >> 1, y >> 1) * 0.5); faixa(x, y).fillStyle(cor, 1).fillEllipse(p.x, p.y, k * 2, k * 1.15, 14); } }
+    const areia = tracosEmBlocos(this, -10004); for (const [x, y] of casas) { const p = isoParaTela(x, y); areia(x, y).fillStyle(0xcebe94, 1).fillPoints(pontosHex(p.x, p.y, -9 - jogo(x, y) * 7), true); }
     // terra vizinha: mesmo ladrilho da região ao lado, escurecendo para longe
     const nevoa = this.add.graphics().setDepth(-10002);
     for (const [lado, z] of Object.entries(lados)) {
@@ -633,7 +697,7 @@ class CenaMundo extends Phaser.Scene {
 
   // Dungeon: colunas e tochas nas paredes de fundo, ossos e entulho no chão, selo na sala do chefe. Só desenho: nada bloqueia o caminho.
   decorarDungeon() {
-    const [tom, fogo] = TOM_DUNGEON[this.tema] || TOM_DUNGEON.cripta, em = (x, y) => (dentroDoMapa(x, y) ? this.mapa[y][x] : T.PEDRA), sombra = this.add.graphics().setDepth(-9890);
+    const [tom, fogo] = TOM_DUNGEON[this.tema] || TOM_DUNGEON.cripta, em = (x, y) => (dentroDoMapa(x, y) ? this.mapa[y][x] : T.PEDRA), sombra = tracosEmBlocos(this, -9890);
     const por = (n, x, y, dy, prf, esc = 1) => { const o = ARTE_CENARIO[n], p = isoParaTela(x, y); return this.add.image(p.x, p.y + dy, 'c_' + n).setOrigin(o.ox, o.oy).setDepth(prf).setScale(esc).setTint(tom); };
     const luzes = [], usados = [];
     for (let y = 1; y < MAP_SIZE - 1; y++) for (let x = 1; x < MAP_SIZE - 1; x++) {
@@ -641,7 +705,7 @@ class CenaMundo extends Phaser.Scene {
       if (this.mapa[y][x] === T.PEDRA) {
         // parede de fundo: as duas casas da frente são chão
         const se = em(x + imp, y + 1) !== T.PEDRA, so = em(x + imp - 1, y + 1) !== T.PEDRA;
-        if (se || so) { sombra.fillStyle(0x05040a, 0.34); sombra.fillPoints([[-32, 8], [0, 17], [32, 8], [32, 18], [0, 29], [-32, 18]].map(([a, b]) => new Phaser.Geom.Point(p.x + a, p.y + b)), true); }
+        if (se || so) { sombra(x, y).fillStyle(0x05040a, 0.34).fillPoints([[-32, 8], [0, 17], [32, 8], [32, 18], [0, 29], [-32, 18]].map(([a, b]) => new Phaser.Geom.Point(p.x + a, p.y + b)), true); }
         if (!(se && so)) continue;
         // bloco solto no meio da sala é baixo: leva entulho ou coluna quebrada em cima, para não parecer buraco
         if (hexVizinhos({ x, y }).every((v) => em(v.x, v.y) !== T.PEDRA)) { const c = por(s < 0.35 ? 'coluna_quebrada' : 'entulho', x, y, s < 0.35 ? 2 : -4, prof(x, y) + 0.3, s < 0.35 ? 0.9 : 1.5); this.arvores.push(c); c.alta = c.displayHeight; c.meia = 26; continue; }
@@ -778,7 +842,7 @@ class CenaMundo extends Phaser.Scene {
       t.refresh(); return k;
     };
     const gramas = [];
-    const reflexos=this.add.graphics().setDepth(-9880);
+    const brilhos=tracosEmBlocos(this,-9880);
     const [luz,meio,sombra]=({brasa:[0xffe895,0xff6c31,0x921748],mar:[0xbdffff,0x34b0da,0x28588e],
       vesp:[0xf9d4ff,0xc380fd,0x6332a4],prisma:[0xd4fffc,0x66d8dc,0x6750db],cripta:[0xc3caff,0x826dee,0x4f3190],
       sol:[0xfff5be,0xffbd54,0xaa542d]})[this.tema]||[0xcefff3,0x75d2be,0x3b7692];
@@ -793,7 +857,7 @@ class CenaMundo extends Phaser.Scene {
         if (ARTE_TEMA) tema = tipo === T.AGUA ? ARTE_TEMA.agua : (rua(x, y) || emEstrada) ? ARTE_TEMA.rua : ARTE_TEMA.chao;
         const lote=Math.abs(Math.imul(x+1,7919)^Math.imul(y+5,3571)^Math.imul(x*y,167));
         if(tipo===T.CHAO && !emEstrada && !ehCidade && lote%39===0) {
-          const u=p.x-8,h=p.y+3;
+          const u=p.x-8,h=p.y+3,reflexos=brilhos(x,y);
           reflexos.fillStyle(0x130e2b,.24).fillEllipse(u,h,21,6);
           reflexos.fillStyle(meio,.14).fillEllipse(u,h,26,10);
           for(const [dx,k] of [[-5,6],[4,8],[0,11+lote%5]]){
@@ -804,7 +868,7 @@ class CenaMundo extends Phaser.Scene {
           }
           reflexos.fillStyle(luz,.86).fillRect(u+7,h-12,2,2).fillRect(u-8,h-6,1,2);
         }else if(tipo===T.AGUA && lote%6===0){
-          reflexos.fillStyle(luz,.38).fillRect(p.x-9,p.y,7,1).fillRect(p.x+1,p.y-2,4,1);
+          brilhos(x,y).fillStyle(luz,.38).fillRect(p.x-9,p.y,7,1).fillRect(p.x+1,p.y-2,4,1);
         }
         const base = `c_chao_${tema}_${variante}`;
         const wx = p.x - TILE_W / 2, wy = p.y - TILE_H / 2;
@@ -919,12 +983,12 @@ class CenaMundo extends Phaser.Scene {
     this.pintarChao();
 
     // Margens bem definidas entre terra e água/mar/lava/pântano (para nunca confundir mar com chão)
-    const gMargem = this.add.graphics().setDepth(-9900);
+    const margens = tracosEmBlocos(this, -9900);
     const corBordaEsc = { brasa: 0x2a0c06, mar: 0x0d2842, vesp: 0x120a24, prisma: 0x0d1228 }[this.tema] || 0x162430;
     const espumaDoTema = { brasa: 0xffaa44, mar: 0xd8f4ff, vesp: 0x9a70e0, prisma: 0x8cc8ff }[this.tema];
     // Índice da aresta do hexágono correspondente a cada direção em HEX_DIRS: [E, NE, NW, W, SW, SE]
     const ARESTA_DIR = [[1, 2], [0, 1], [5, 0], [4, 5], [3, 4], [2, 3]];
-    this.pintarMargens = () => { gMargem.clear(); for (let y = 0; y < MAP_SIZE; y++) for (let x = 0; x < MAP_SIZE; x++) {
+    this.pintarMargens = () => { margens.limpar(); for (let y = 0; y < MAP_SIZE; y++) for (let x = 0; x < MAP_SIZE; x++) {
       if (this.mapa[y][x] !== T.AGUA) continue;
       const p = isoParaTela(x, y), corEspuma = espumaDoTema || (this.sufixoEm(x, y) ? 0xaabac6 : 0xb8e4ff);
       const pts = pontosHex(p.x, p.y, 0.5);
@@ -933,7 +997,7 @@ class CenaMundo extends Phaser.Scene {
       for (let d = 0; d < 6; d++) {
         const nb = viz[d];
         if (!dentroDoMapa(nb.x, nb.y) || this.mapa[nb.y][nb.x] === T.AGUA) continue;
-        const [i0, i1] = ARESTA_DIR[d];
+        const [i0, i1] = ARESTA_DIR[d], gMargem = margens(x, y);
         gMargem.lineStyle(3.5, corBordaEsc, 0.92);
         gMargem.lineBetween(pts[i0].x, pts[i0].y, pts[i1].x, pts[i1].y);
         gMargem.lineStyle(1.6, corEspuma, 0.78);
