@@ -14,6 +14,7 @@
 const ACOES = (() => {
   const RECARGA_MONSTRO_MS = 40000;
   const RECARGA_VEIO_MS = 90000;
+  const VERSAO_ANTIGA = 'O jogo mudou numa atualização e o seu está na versão antiga. Feche e abra de novo.';
   const LUTA_VELHA_MS = 1800000;
   const MAX_JOGADAS = 1500;
 
@@ -21,10 +22,9 @@ const ACOES = (() => {
   const CAMPOS = ['nivel', 'xp', 'pontos_livres', 'matizes', 'inventario', 'equipados', 'profissoes', 'estado_servidor', 'zona', 'x', 'y'];
 
   // Refaz a luta jogada a jogada, com a mesma semente que o navegador usou.
-  function refazerLuta(p, c, jogadas, mapa, agora) {
+  function refazerLuta(p, c, jogadas, mapa) {
     const tipos = Array.isArray(c.tipos) && c.tipos.length ? c.tipos : [c.tipo];
     const tamP = Number(c.partyTam) || (c.emDupla ? 2 : 1);
-    if (c.tr) return refazerAoVivo(p, c, tipos, jogadas, mapa, tamP, agora);
     const e = c.torre ? REGRAS.criarLutaTorre(p, c.torre, c.semente) : REGRAS.criarCombate(mapa, c.centro, p, tipos, c.semente, c.vidaInicio, tamP);
     const rnd = mulberry32(c.semente);
     for (const j of jogadas.slice(0, MAX_JOGADAS)) {
@@ -43,27 +43,6 @@ const ACOES = (() => {
       }
     }
     return { estado: e, rnd };
-  }
-
-  // Luta em tempo real (src/tempo-real.js): o navegador diz onde cada um estava no começo e o que a pessoa mandou, com a hora de cada coisa.
-  // O servidor confere o que não dá para acreditar (casas, distância, tempo que passou) e roda o mesmo relógio.
-  const JOGADAS_VIVO = 6000;
-  function comecoVivo(c, mapa, inicio) {
-    const casas = c.casas;
-    const boa = (x, y) => Number.isInteger(x) && Number.isInteger(y) && dentroDoMapa(x, y) && (!BLOQUEIA.has(mapa[y][x]) || mapa[y][x] === T.SAIDA);
-    const monstros = casas.map((casa, i) => { const [x, y] = inicio.ms?.[i] || []; return boa(x, y) && hexDist({ x, y }, casa) <= 6 ? { x, y } : casa; });
-    const jogador = boa(inicio.x, inicio.y) && hexDist(inicio, monstros[0]) <= 14 ? { x: inicio.x, y: inicio.y } : c.centro;
-    return { jogador, monstros, casas };
-  }
-  function refazerAoVivo(p, c, tipos, jogadas, mapa, partyTam, agora) {
-    const comeco = comecoVivo(c, mapa, jogadas[0]?.a === 'c' ? jogadas[0] : {});
-    const teto = Math.ceil((agora - c.inicio + 3000) / TEMPO.TICK); // ninguém luta mais tempo do que passou no relógio
-    const estado = TEMPO.refazer({ mapa, personagem: p, tipos, semente: c.semente, vidaInicio: c.vidaInicio, partyTam, ...comeco },
-      jogadas.slice(0, JOGADAS_VIVO).filter((q) => q && q.a !== 'c').map((q) => ({ ...q, t: Math.min(Number(q.t) || 0, teto) })));
-    // o aparelho conta como viu a luta terminar: se não bater com esta conta, o servidor anota (anotarFalhaPX)
-    const viu = jogadas[jogadas.length - 1]?.viu, deu = TEMPO.resumo(estado);
-    const diferente = viu && (viu.erro || !TEMPO.igual(viu.r, deu)) && JSON.stringify(viu).length < 2000 ? { viu, deu, luta: c, teto, jogadas, ficha: JSON.stringify(p) } : null;
-    return { estado, rnd: TEMPO.sorteio(estado), diferente };
   }
 
   // dados de uma região: no servidor vêm de ctx.zonas; para dungeons aleatorizadas/faixas usa sementeRun e faixaTier
@@ -258,6 +237,7 @@ const ACOES = (() => {
         const Z = daZona(ctx, dados.zona, sementeRun), k = Z.chave(dados.veio);
         const v = Number.isInteger(dados.veio) ? Z.veios[dados.veio] : null;
         if (!v) return { erro: 'Veio não encontrado.' };
+        if (dados.tipo != null && dados.tipo !== v.tipo) return { erro: VERSAO_ANTIGA };
         if (Z.dungeon) {
           for (const ok of Object.keys(est.veios)) if (ok.includes('@') && !ok.startsWith(Z.tag + ':')) delete est.veios[ok];
           if (est.veios[k]) return { erro: 'Esse veio já foi esgotado nesta incursão da dungeon.' };
@@ -369,6 +349,11 @@ const ACOES = (() => {
         if (!selecionados.length) return { erro: 'Monstro não encontrado.' };
         const m0 = selecionados[0];
         const rx = Number(dados.centro?.x), ry = Number(dados.centro?.y);
+        // Quem está com o jogo aberto desde antes de uma mudança de mapa vê outros monstros nesses números: tocava no Monge e vinha um Titã.
+        // O jogo de hoje diz o que está na tela; o antigo não diz, mas pede a luta longe de onde o monstro mora (ele passeia a 3 casas de casa).
+        const outroNaTela = Array.isArray(dados.tipos) ? indices.some((n, i) => dados.tipos[i] != null && Z.monstros[n] && Z.monstros[n].tipo !== dados.tipos[i])
+          : !Z.dungeon && dados.centro?.x != null && Number.isFinite(rx) && Number.isFinite(ry) && hexDist({ x: Math.round(rx), y: Math.round(ry) }, m0) > 7;
+        if (outroNaTela) return { erro: VERSAO_ANTIGA };
         const cx = Math.max(0, Math.min(MAP_SIZE - 1, Math.round(Number.isFinite(rx) ? rx : m0.x)));
         const cy = Math.max(0, Math.min(MAP_SIZE - 1, Math.round(Number.isFinite(ry) ? ry : m0.y)));
         const semente = ctx.novaSemente();
@@ -376,13 +361,7 @@ const ACOES = (() => {
         const tipos = selecionados.map((s) => s.tipo);
         const chaves = selecionados.map((s) => s.chave);
         est.combate = { ...(chefao == null ? {} : { chefao }), chefeFinal:Z.dungeon && selecionados.some(s=>s.indice===Z.monstros.length-1), monstro: m0.chave, monstros: chaves, zona: Z.id, tipo: m0.tipo, tipos, centro: { x: cx, y: cy }, semente, sementeRun, faixaTier, partyTam, vidaInicio, inicio: ctx.agora };
-        const resposta = { semente, centro: { x: cx, y: cy }, tipo: m0.tipo, tipos, vidaInicio, partyTam };
-        if (dados.vivo === true) {
-          est.combate.tr = 1;
-          resposta.casas = est.combate.casas = selecionados.map(({ x, y }) => ({ x, y }));
-          resposta.indices = selecionados.map((s) => s.indice);
-        }
-        return { resposta };
+        return { resposta: { semente, centro: { x: cx, y: cy }, tipo: m0.tipo, tipos, vidaInicio, partyTam } };
       }
 
       case 'finalizarCombate': {
@@ -390,10 +369,10 @@ const ACOES = (() => {
         // a resposta se perdeu no caminho e o jogo mandou de novo: devolve o mesmo resultado, sem premiar duas vezes
         if (dados.semente != null && feita?.semente === dados.semente) return { resposta: feita.resposta };
         if (!c || (dados.semente != null && c.semente !== dados.semente)) return { erro: 'Nenhuma luta em andamento.' };
-        const fechar = (resposta) => { if (!ctx.resultadoParty) est.ultima_luta = { semente: c.semente, resposta }; return diferente ? { resposta, diferente } : { resposta }; };
+        const fechar = (resposta) => { if (!ctx.resultadoParty) est.ultima_luta = { semente: c.semente, resposta }; return { resposta }; };
         delete est.combate;
         const jogadas = Array.isArray(dados.jogadas) ? dados.jogadas : [];
-        const { estado, rnd, diferente } = ctx.resultadoParty || refazerLuta(p, c, jogadas, c.torre ? null : daZona(ctx, c.zona, c.sementeRun || 0, c.faixaTier || 0).mapa, ctx.agora);
+        const { estado, rnd } = ctx.resultadoParty || refazerLuta(p, c, jogadas, c.torre ? null : daZona(ctx, c.zona, c.sementeRun || 0, c.faixaTier || 0).mapa);
         if (c.torre) {
           const r = REGRAS.fimDoAndar(p, c.torre, estado, ctx.agora);
           if (r.torre?.recorde === true) r.pinceladas = REGRAS.pincelar(p, REGRAS.REINO.VALE.andar, ctx.agora);
@@ -406,8 +385,6 @@ const ACOES = (() => {
         if (estado.fim === 'vitoria' || estado.fim === 'derrota') REGRAS.contarConquistas(p, 'luta', { venceu: estado.fim === 'vitoria', tipos: tiposLuta, semPocao: !usadas, grupo: Number(c.partyTam) || (c.emDupla ? 2 : 1), vida: eu.vida / (eu.vidaMax || 1) });
         if (estado.fim !== 'vitoria') {
           const vMax = REGRAS.atributos(p).vidaMax;
-          // na luta em tempo real, levar o monstro para longe faz ele desistir: você fica com a vida que sobrou, e só
-          if (estado.fim === 'fuga') { est.vida = Math.max(1, Math.min(vMax, eu.vida)); est.vida_em = ctx.agora; return fechar({ fim: 'fuga', xp: 0, drops: {}, subiu: 0, moedas: 0, vida: est.vida }); }
           // fugir não cura: fica com o que restava, até 40%
           const resto = estado.fim !== 'derrota' && estado.atores.jogador.vida > 0 ? estado.atores.jogador.vida : vMax;
           est.vida = Math.max(1, Math.round(Math.min(resto, vMax * 0.4)));
@@ -501,5 +478,5 @@ const ACOES = (() => {
     }
   }
 
-  return { encerrarAbandonada, CAMPOS, RECARGA_MONSTRO_MS, RECARGA_VEIO_MS, executar, refazerLuta, comecoVivo };
+  return { encerrarAbandonada, CAMPOS, RECARGA_MONSTRO_MS, RECARGA_VEIO_MS, executar, refazerLuta };
 })();

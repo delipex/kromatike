@@ -46,7 +46,7 @@ const PERGUNTAS = {
 };
 const retrato = (classe, cor, dir = 'S') => `arte/boneco3d/${classe}-${cor}-${dir}.png?v=b17`;
 const VAGAS = 4; // personagens por conta (até 4 classes)
-const logo = (sub) => '<div class="logo"><img class="marca-px" src="arte/logo/kromatike.png?v=b152" alt="Kromatike" width="344" height="136"><div class="reino-px">O Reino sem Cores</div><p>'+sub+'</p><span class="beta">beta</span></div>';
+const logo = (sub) => '<div class="logo"><img class="marca-px" src="arte/logo/kromatike.png?v=b153" alt="Kromatike" width="344" height="136"><div class="reino-px">O Reino sem Cores</div><p>'+sub+'</p><span class="beta">beta</span></div>';
 // olho em pixel do campo de senha (aberto mostra, riscado esconde)
 const OLHO = '<svg viewBox="0 0 13 9" width="26" height="18" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M4 0h5v1H4zM2 1h2v1H2zM9 1h2v1H9zM1 2h1v1H1zM11 2h1v1h-1zM0 3h1v3H0zM12 3h1v3h-1zM1 6h1v1H1zM11 6h1v1h-1zM2 7h2v1H2zM9 7h2v1H9zM4 8h5v1H4zM5 3h3v3H5z"/><path class="risco" fill="currentColor" d="M1 8h2v1H1zM3 7h1v1H3zM4 6h1v1H4zM8 2h1v1H8zM9 1h1v1H9zM10 0h2v1h-2z"/></svg>';
 
@@ -569,8 +569,7 @@ const OLHO = '<svg viewBox="0 0 13 9" width="26" height="18" shape-rendering="cr
     erro('Entrando...');
     // esta entrada passa a valer e a anterior, se houver, é fechada; a ficha volta atualizada do servidor
     const r = await chamar('entrarMundo', { sessao: SERVIDOR.sessao }, personagem.id);
-    entrando = false;
-    if (r.erro) { erro(r.erro); return false; }
+    if (r.erro) { entrando = false; erro(r.erro); return false; } // deu certo: não entra outra vez, senão abre um segundo jogo por baixo
     personagem = { ...personagem, ...r.personagem };
     REINO_COR.receber(r.resposta.reino);
     try { localStorage.setItem('kromatike_ultimo', personagem.id); localStorage.setItem('kromatike_sessao', SERVIDOR.sessao); lembrarAparelho(user.email, r.resposta.aparelho); } catch (_) {}

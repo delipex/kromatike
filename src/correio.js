@@ -11,6 +11,10 @@
 // (d25-1 vira d25-2), para o aviso voltar a aparecer. No máximo 9 linhas curtas por dia.
 const CORREIO = (() => {
   const NOVIDADES = [
+    { id: 'd28-1', data: '28/12/2026', titulo: 'Monstros trocados e aviso de atualização', itens: [
+      'Corrigido: em quatro mapas de nível alto, tocar num monstro podia abrir a luta com outro. Acontecia com quem deixou o jogo aberto desde antes da atualização do dia 25.',
+      'O jogo agora avisa quando sai uma versão nova, com um botão para atualizar na hora.',
+    ] },
     { id: 'd26-3', data: '26/12/2026', titulo: 'Templário, equipamentos e o chão das lutas', itens: [
       'Guardião: o Baluarte agora é Templário, e no nível 50 vira Paladino. Ele luta na frente e também cura aliados.',
       'Habilidades novas do Templário: Mão consagrada (nível 41) e Absolvição (nível 50). Armadura, símbolo e efeitos também são novos.',

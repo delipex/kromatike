@@ -73,7 +73,7 @@ function dadosPX(p, pos=false) {
 async function salvarPX(admin,id,v,s,fichas,pos=false) {
   const {error}=await admin.rpc('px_salvar',{sala:id,versao_atual:v,conteudo:s,
     fichas:fichas.map(p=>({id:p.id,user_id:p.user_id,revisao_px:p.revisao_px,...dadosPX(p,pos)}))});
-  if(error) throw Object.assign(Error('Progresso alterado em outra ação. Atualize e tente novamente.'),{paraJogador:true,conflito:true});
+  if(error) throw Object.assign(Error('Progresso alterado em outra ação. Atualize e tente novamente.'),{paraJogador:true});
 }
 function exigirPX(ok,msg='Pedido inválido.') { if(!ok) throw Object.assign(Error(msg),{paraJogador:true}); }
 function heroiPX(e,id) {
@@ -112,230 +112,12 @@ function turnoPX(s,ctx) {
 // Vai sem segurar a resposta; se um aviso se perder, o jogo lê a sala. Prêmio e ficha nunca passam por aqui.
 function avisarLutaPX(id,v,s,agora) {
   if(s.tipo!=='party' || !(s.arena || s.fim)) return;
-  mandarAvisoPX(id,s.fim?{v,fim:true}:{v,agora,ativo:s.ativo,ate:s.ate,ordem:s.ordem,efeitos:s.efeitos||[],arena:s.arena});
-}
-function mandarAvisoPX(id,payload) {
+  const payload=s.fim?{v,fim:true}:{v,agora,ativo:s.ativo,ate:s.ate,ordem:s.ordem,efeitos:s.efeitos||[],arena:s.arena};
   const envio=fetch(Deno.env.get('SUPABASE_URL')+'/realtime/v1/api/broadcast',{
     method:'POST',headers:{apikey:segredoPX,'Content-Type':'application/json'},signal:AbortSignal.timeout(4000),
     body:JSON.stringify({messages:[{topic:'px-luta-'+id,event:'e',payload,private:true}]}),
   }).then(r=>{if(!r.ok)console.error('aviso da luta não saiu',r.status);}).catch(err=>console.error('aviso da luta não saiu',err?.message));
   globalThis.EdgeRuntime?.waitUntil?.(envio);
-}
-// ---------- luta do grupo em tempo real (src/tempo-real.js) ----------
-// A luta é o começo dela mais a lista de ordens, com a hora de cada uma. A cada toque o servidor carimba a ordem e avisa os outros;
-// a luta inteira só é refeita aqui quando alguém diz que acabou, ou quando alguém sai.
-// A linha da luta é lida a cada toque, por isso é pequena: só quem está nela e as últimas ordens. O começo, quem entrou depois e as ordens
-// antigas ficam em "peças", linhas à parte que nunca mudam e só são lidas por quem entra e no fim.
-const VIVA_LEVE=['jogar','ler','fim'], VIVA_CHEIA=36, VIVA_FICAM=12; // estes três não precisam da ficha; e com quantas ordens a lista é esvaziada, e quantas ficam
-async function vivaPX(admin,p,d,ctx) {
-  const leve=VIVA_LEVE.includes(d.op);
-  for(let i=0;;i++) {
-    const soltar=[];
-    try { return await umaVivaPX(admin,i && !leve?await relerPX(admin,p):p,d,{...ctx,agora:Date.now(),vez:i,soltar}); }
-    catch(e) {
-      if(!e?.conflito || i>=8) throw e; // dois tocaram ao mesmo tempo: lê de novo e põe a ordem atrás da que chegou antes
-    } finally { for(const f of soltar) await f(); }
-    await new Promise(ok=>setTimeout(ok,10+Math.random()*30*(i+1)));
-  }
-}
-const daquiAPouco=(ms)=>new Date(Date.now()+ms).toISOString();
-async function guardarPecaPX(admin,dados) {
-  const id=crypto.randomUUID(), {error}=await admin.from('prizmax_salas').insert({id,dados:{tipo:'peca',convites:[],...dados},expira:daquiAPouco(3600000)});
-  exigirPX(!error,'Falha de conexão.');
-  return id;
-}
-// Dois do grupo encostam no mesmo monstro no mesmo instante: só um abre a luta. O outro espera um pouquinho e entra nela.
-async function travarPX(admin,chave) {
-  const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(chave)))].map(b=>b.toString(16).padStart(2,'0')).join('');
-  const id=[h.slice(0,8),h.slice(8,12),'4'+h.slice(13,16),'8'+h.slice(17,20),h.slice(20,32)].join('-'), tabela=()=>admin.from('prizmax_salas');
-  const {error}=await tabela().insert({id,dados:{tipo:'trava',convites:[]},expira:daquiAPouco(5000)});
-  if(!error) return ()=>tabela().delete().eq('id',id);
-  await tabela().delete().eq('id',id).lt('expira',new Date().toISOString()); // sobrou de um pedido que morreu no meio
-  throw Object.assign(Error('Progresso alterado em outra ação. Atualize e tente novamente.'),{paraJogador:true,conflito:true});
-}
-// O que apareceu no aparelho não bateu com a conta do servidor: fica anotado por uma semana, com a luta inteira, para dar para refazer e achar a causa.
-async function anotarFalhaPX(admin,id,dados) {
-  try {
-    const {data}=await admin.from('prizmax_salas').select('id').contains('dados',{tipo:'falha'}).limit(30);
-    if((data||[]).length>=30 || JSON.stringify(dados).length>400000) return;
-    console.error('luta diferente no aparelho',id);
-    await admin.from('prizmax_salas').insert({id,dados:{tipo:'falha',convites:[],em:Date.now(),...dados},expira:daquiAPouco(7*86400000)}); // a mesma falha não entra duas vezes: o código é o mesmo
-  } catch(e) { console.error('falha não anotada',e?.message); }
-}
-async function relerPX(admin,p) {
-  const {data,error}=await admin.from('personagens').select('*').eq('id',p.id).maybeSingle();
-  exigirPX(!error,'Falha de conexão.');
-  exigirPX(data,'Personagem indisponível.');
-  return REGRAS.normalizar(data);
-}
-async function lerVivaPX(admin,id,agora) {
-  exigirPX(typeof id==='string' && /^[a-f0-9-]{36}$/i.test(id));
-  const {data,error}=await admin.from('prizmax_salas').select('versao,expira,dados').eq('id',id).maybeSingle();
-  exigirPX(!error,'Falha de conexão.');
-  exigirPX(data && Date.parse(data.expira)>agora && data.dados.tipo==='viva','A luta acabou.');
-  return {s:data.dados,v:data.versao};
-}
-async function umaVivaPX(admin,p,d,ctx) {
-  const u=p.id, agora=ctx.agora, CAMPO=TEMPO.AJ;
-  let op=d.op, id=d.sala, s, v=0, fichas=[], gravar=false, novas=0;
-  const membro={id:p.id,nome:p.nome,nivel:p.nivel,classe:p.classe}, dentro=()=>Object.keys(s.membros).filter(k=>!s.saidas?.[k]);
-  const mapaDe=(b)=>ZONAS[b.zona].dungeon?gerarZona(b.zona,b.sementeDungeon||0).mapa:ctx.zonas[b.zona].mapa;
-  const tique=()=>Math.floor((agora-s.t0)/TEMPO.TICK);
-  const nova=(q)=>{ s.jog.push({n:++s.n,u:s.convites.indexOf(u),...q}); novas++; gravar=true; }; // u: o lugar dele na lista de convidados
-  // peças que já passaram por aqui neste pedido
-  const pecas=new Map(), semFicha=({j,...q})=>q, guardar=async(o)=>{ const k=await guardarPecaPX(admin,o); pecas.set(k,o); return k; };
-  // todas as ordens depois de "desde", com a ficha de quem entrou; e, se pedir, o começo da luta
-  const ordens=async(desde,comeco)=>{
-    const velhas=(s.arq||[]).filter(a=>a.ate>desde), chegou=(s.chegou||[]).filter(c=>c.n>desde);
-    const faltam=[...(comeco && !s.e0?[s.ini]:[]),...velhas.map(a=>a.id),...chegou.map(c=>c.id)].filter(k=>!pecas.has(k));
-    if(faltam.length) {
-      const {data,error}=await admin.from('prizmax_salas').select('id,dados').in('id',faltam);
-      exigirPX(!error,'Falha de conexão.');
-      exigirPX(data.length===faltam.length,'A luta acabou.');
-      for(const q of data) pecas.set(q.id,q.dados);
-    }
-    if(comeco) s.e0 ||= pecas.get(s.ini).e0;
-    return [...velhas.flatMap(a=>pecas.get(a.id).jog),...s.jog].filter(q=>q.n>desde)
-      .map(q=>q.a==='e' && !q.j?{...q,j:pecas.get(chegou.find(c=>c.n===q.n).id).j}:q);
-  };
-  const refeita=async()=>{
-    const L=(await ordens(0,true)).map(q=>({...q,u:s.convites[q.u]})).sort(TEMPO.emOrdem), e=TEMPO.abrir(s.e0,TEMPO.grade(mapaDe(s.b)));
-    TEMPO.rodar(e,L,agora-s.t0+CAMPO.ADIANTA);
-    return e;
-  };
-  const falhou=async(deu,o)=>{
-    const {jog,...onde}=o, guardada={...s}; Object.assign(s,onde,{jog});
-    const L=await ordens(0,true).catch(()=>null), e0=s.e0; s=guardada;
-    await anotarFalhaPX(admin,id.slice(0,-1)+s.convites.indexOf(u),{sala:id,quem:s.convites.indexOf(u),b:s.b,grupo:s.convites,semente:s.semente,tipos:s.tipos,viu,deu,e0,jog:L});
-  };
-  const viu=d.viu && JSON.stringify(d.viu).length<2000?d.viu:null; // como a luta terminou no aparelho dele
-  // estava em outra luta do grupo e foi embora dela
-  const antiga=['abrir','entrar'].includes(op)?p.estado_servidor.combate:null;
-  if(op==='abrir' && antiga?.viva && antiga.zona===d.batalha?.zona) { // a luta abriu, mas a resposta se perdeu no caminho: volta para ela
-    const q=await lerVivaPX(admin,antiga.sala,agora).catch(()=>null);
-    if(q && !q.s.fim && !q.s.saidas?.[u] && q.s.b.monstros.includes(Number(d.batalha.monstro)) && q.s.b.sementeDungeon===(Number(d.batalha.sementeDungeon)>>>0)) {op='entrar'; id=antiga.sala; ({s,v}=q);}
-  }
-  if(antiga?.sala && !(op==='entrar' && antiga.sala===id)) {
-    exigirPX(antiga.viva || antiga.inicio<agora-1800000,'Batalha de Party em andamento.');
-    if(antiga.viva) { await largarVivaPX(admin,p,ctx); p=await relerPX(admin,p); }
-  }
-  if(op==='abrir') {
-    const b=d.batalha||{}, convites=[...new Set([u,...(Array.isArray(d.destinos)?d.destinos:[])])];
-    exigirPX(convites.length>=2 && convites.length<=4 && convites.every(x=>typeof x==='string' && /^[a-f0-9-]{36}$/i.test(x)));
-    exigirPX(typeof b.zona==='string' && b.zona===p.zona && Array.isArray(b.monstros),'Zona da Party desatualizada.');
-    if(ctx.vez<8) ctx.soltar.push(await travarPX(admin,['viva',b.zona,Number(b.sementeDungeon)>>>0,Number(b.monstro)].join(':')));
-    // alguém do grupo já está batendo nele: entra na mesma luta
-    const {data:abertas,error}=await admin.from('prizmax_salas').select('id,dados').contains('dados',{tipo:'viva',convites:[u]}).gt('expira',new Date(agora).toISOString());
-    exigirPX(!error,'Falha de conexão.');
-    const mesma=(abertas||[]).find(({dados:o})=>!o.fim && !o.saidas?.[u] && o.b.zona===b.zona && o.b.sementeDungeon===(Number(b.sementeDungeon)>>>0) && o.b.monstros.includes(Number(b.monstro)));
-    if(mesma) {op='entrar'; id=mesma.id;}
-    else {
-      const r=ACOES.executar(p,'iniciarCombate',{...b,vivo:true},{...ctx,participantes:convites.length});
-      exigirPX(!r.erro,r.erro);
-      id=crypto.randomUUID();
-      const c=p.estado_servidor.combate, mapa=mapaDe({zona:c.zona,sementeDungeon:c.sementeRun});
-      const raid=c.tipos.map(t=>REGRAS.MONSTROS[t]).find(m=>m.raid && !m.mundial), minimo=raid?raid.minPartyRaid||3:1;
-      Object.assign(c,{sala:id,viva:1,partyTam:1});
-      const e=TEMPO.criar({mapa,personagem:p,tipos:c.tipos,semente:c.semente,vidaInicio:c.vidaInicio,partyTam:minimo,uid:u,...ACOES.comecoVivo(c,mapa,d.inicio||{})});
-      s={tipo:'viva',convites,membros:{[u]:membro},b:{zona:c.zona,sementeDungeon:c.sementeRun,faixaTier:c.faixaTier,mapaV:DUNGEON_V,monstro:r.resposta.indices[0],monstros:r.resposta.indices,centro:c.centro},
-        semente:c.semente,casas:c.casas,tipos:c.tipos,t0:agora,e0:TEMPO.guardar(e),jog:[],n:0,vistas:{}};
-      gravar=true; fichas=[p];
-    }
-  }
-  if(!s) ({s,v}=await lerVivaPX(admin,id,agora));
-  exigirPX(s.convites.includes(u),'Convite inválido.');
-  if(!s.fim && op==='entrar' && !s.membros[u]) {
-    exigirPX(s.b.zona===p.zona,'Vá até a região da luta.');
-    const r=ACOES.executar(p,'iniciarCombate',{...s.b,vivo:true},{...ctx,participantes:4});
-    exigirPX(!r.erro,r.erro);
-    exigirPX(r.resposta.indices.join()===s.b.monstros.join(),'Você derrotou este monstro agora há pouco.');
-    const c=p.estado_servidor.combate, mapa=mapaDe(s.b), {jogador}=ACOES.comecoVivo(c,mapa,d.inicio||{});
-    Object.assign(c,{sala:id,viva:1,semente:s.semente});
-    s.membros[u]=membro; s.vistas[u]={i:0,t:tique()};
-    nova({t:tique(),a:'e',x:jogador.x,y:jogador.y,j:TEMPO.convidado({mapa,personagem:p,casa:s.casas[0],tipo:s.tipos[0],vidaInicio:c.vidaInicio,uid:u})});
-    fichas=[p];
-  }
-  if(!s.saidas?.[u]) exigirPX(s.membros[u],'Você não está nesta luta.');
-  const encerrar=async(e)=>{
-    s.prova={n:s.n,deu:TEMPO.resumo(e),jog:s.jog.map(semFicha),ini:s.ini,arq:s.arq,chegou:s.chegou};
-    s.fim=e.fim; s.resultados={}; s.ranking=REGRAS.rankingDano(e,s.membros); gravar=true;
-    const quem=dentro(), {data,error}=quem.length?await admin.from('personagens').select('*').in('id',quem):{data:[]};
-    exigirPX(!error,'Falha de conexão.'); // sem as fichas ninguém receberia o prêmio: o aparelho pede de novo
-    for(const linha of data||[]) {
-      const q=linha.id===u && fichas.includes(p)?p:REGRAS.normalizar(linha), c=q.estado_servidor.combate;
-      if(c?.sala!==id) {s.resultados[q.id]={fim:'abandono',xp:0,drops:{},subiu:0,moedas:0}; continue;}
-      c.partyTam=quem.length; c.niveis=Object.values(s.membros).map(m=>m.nivel);
-      const h=TEMPO.deQuem(e,q.id);
-      TEMPO.porNaVez(e,h);
-      const parado=e.fim==='vitoria' && !s.vistas[q.id]?.lutou; // entrou e ficou só olhando: não leva prêmio
-      const r=ACOES.executar(q,'finalizarCombate',{}, {...ctx,resultadoParty:{estado:(parado || e.fim==='fuga') && h.vida<=0?{...e,fim:'derrota'}:parado?{...e,fim:'fuga'}:e,rnd:TEMPO.sorteio(e)}});
-      exigirPX(!r.erro,r.erro);
-      s.resultados[q.id]=parado?{...r.resposta,parado:1}:r.resposta;
-      if(!fichas.includes(q)) fichas.push(q);
-    }
-    s.jog=[]; for(const k of ['e0','ini','arq','chegou']) delete s[k];
-  };
-  if(!s.fim && !s.saidas?.[u]) {
-    if(op==='jogar') {
-      const agoraT=tique();
-      for(const q of (Array.isArray(d.jogadas)?d.jogadas:[]).slice(0,60)) {
-        if(!q || !['m','a','h','po','d','x'].includes(q.a) || !Number.isSafeInteger(q.i) || q.i<=(s.vistas[u]?.i||0) || s.n>12000) continue; // já tinha chegado
-        const t=Math.max(0,s.vistas[u]?.t||0,agoraT-CAMPO.ATRASO/TEMPO.TICK,Math.min(agoraT+CAMPO.ADIANTA/TEMPO.TICK,Math.floor(Number(q.t))||0)), o={t,i:q.i,a:q.a};
-        for(const k of ['x','y']) if(Number.isInteger(q[k])) o[k]=q[k];
-        for(const k of ['id','alvo']) if(typeof q[k]==='string') o[k]=q[k].slice(0,40);
-        nova(o);
-        s.vistas[u]={i:q.i,t,lutou:s.vistas[u]?.lutou||(q.a==='a'||q.a==='h'?1:0)};
-      }
-    } else if(op==='fim' || op==='sair') {
-      const e=await refeita();
-      if(!e.fim && op==='fim' && viu?.n===s.n && e.t>=viu.r?.t) await falhou(TEMPO.resumo(e),{jog:s.jog});
-      if(e.fim) await encerrar(e);
-      else if(op==='sair') {
-        nova({t:Math.max(tique(),s.vistas[u]?.t||0),a:'s'});
-        TEMPO.entrada(e,u,{a:'s'});
-        const h=TEMPO.deQuem(e,u), minha=p.estado_servidor.combate?.sala===id;
-        const r=!minha?{resposta:{fim:'abandono',xp:0,drops:{},subiu:0,moedas:0}}:ACOES.executar(p,'finalizarCombate',{}, {...ctx,resultadoParty:{estado:{...e,fim:h.vidaAoSair>0?'fuga':'derrota',atores:{jogador:{...h,vida:h.vidaAoSair}}},rnd:ctx.rnd}});
-        exigirPX(!r.erro,r.erro);
-        (s.saidas ||= {})[u]=r.resposta;
-        if(minha) fichas=[p];
-        if(e.fim) await encerrar(e);
-      }
-    }
-  }
-  if(gravar) {
-    const ultimas=s.jog.slice(-Math.min(VIVA_FICAM,novas+3)); // as que acabaram de chegar e mais três, para o caso de um aviso se perder
-    if(s.e0 && !s.ini) s.ini=await guardar({e0:s.e0});
-    for(const q of s.jog) if(q.j && !s.chegou?.some(c=>c.n===q.n)) (s.chegou ||= []).push({n:q.n,id:await guardar({j:q.j})});
-    if(s.jog.length>VIVA_CHEIA) {
-      const jog=s.jog.splice(0,s.jog.length-VIVA_FICAM);
-      (s.arq ||= []).push({ate:jog[jog.length-1].n,id:await guardar({jog:jog.map(semFicha)})});
-    }
-    const {e0,...linha}=s;
-    await salvarPX(admin,id,v,{...linha,jog:s.jog.map(semFicha)},fichas); v++;
-    mandarAvisoPX(id,s.fim?{v,fim:true}:{v,n:s.n,agora,jog:ultimas.map((q,i)=>q.a==='e' && (!q.j || i<ultimas.length-1)?{n:q.n,falta:1}:q)});
-  }
-  if(s.fim && s.prova && !s.saidas?.[u] && viu && (viu.erro || (viu.n===s.prova.n && !TEMPO.igual(viu.r,s.prova.deu)))) await falhou(s.prova.deu,s.prova);
-  const fim=s.saidas?.[u]?s.saidas[u].fim:s.fim, comeco=['abrir','entrar'].includes(op) && !fim, desde=comeco?0:Number(d.desde)||0;
-  const jog=fim?[]:await ordens(desde,comeco);
-  const resposta={sala:id,v,n:s.n,agora,t0:s.t0,jog,...(d.m===Object.keys(s.membros).length?{}:{membros:s.membros}),fim:fim||null,
-    ...(fim?{resultado:s.saidas?.[u]||s.resultados?.[u]||{fim:'abandono'},ranking:s.saidas?.[u]?null:s.ranking}:{}),
-    ...(comeco?{e0:s.e0,quem:s.convites,semente:s.semente,casas:s.casas,tipos:s.tipos,indices:s.b.monstros,i:s.vistas[u]?.i||0,nova:v===1}:{})};
-  const eu=fichas.find(q=>q.id===u)||(fim?await relerPX(admin,p):null);
-  return responder({resposta,personagem:eu?dadosPX(eu):{}});
-}
-async function largarVivaPX(admin,p,ctx) {
-  const id=p.estado_servidor.combate.sala;
-  for(let i=0;;i++) {
-    try { await umaVivaPX(admin,p,{op:'sair',sala:id},{...ctx,agora:Date.now()}); return; }
-    catch(e) {
-      const denovo=e?.conflito || !e?.paraJogador || /conexão/.test(e.message);
-      if(denovo && i>=8) throw e;
-      if(denovo) await new Promise(ok=>setTimeout(ok,10+Math.random()*30*(i+1))); // os outros estão jogando: tenta de novo
-      p=await relerPX(admin,p);
-      if(p.estado_servidor.combate?.sala!==id) return;
-      if(!denovo) {delete p.estado_servidor.combate; await salvarPX(admin,null,0,null,[p]); return;} // a sala não existe mais: solta o personagem
-    }
-  }
 }
 async function sessaoPX(admin,p,d,ctx) {
   const u=p.id, agora=ctx.agora, op=d.op;
@@ -350,7 +132,7 @@ async function sessaoPX(admin,p,d,ctx) {
     if(op==='party') {
       const b=d.batalha;
       exigirPX(b && typeof b.zona==='string' && b.zona===p.zona && Array.isArray(b.monstros) && b.monstros.length<=3,'Zona da Party desatualizada.');
-      s.b={zona:b.zona,monstros:b.monstros.map(Number),centro:{x:Number(b.centro?.x),y:Number(b.centro?.y)},sementeDungeon:Number(b.sementeDungeon)||0,faixaTier:Number(b.faixaTier)||0,mapaV:Number(b.mapaV)||0};
+      s.b={zona:b.zona,monstros:b.monstros.map(Number),...(Array.isArray(b.tipos)?{tipos:b.tipos.slice(0,3).map(String)}:{}),centro:{x:Number(b.centro?.x),y:Number(b.centro?.y)},sementeDungeon:Number(b.sementeDungeon)||0,faixaTier:Number(b.faixaTier)||0,mapaV:Number(b.mapaV)||0};
       const prova=ACOES.executar(structuredClone(p),'iniciarCombate',s.b,{...ctx,participantes:convites.length});
       exigirPX(!prova.erro,prova.erro);
     }
@@ -675,39 +457,32 @@ Deno.serve(async (req) => {
     }
     if (acao === 'entrarMundo') return await entrarMundo(admin, user, pid, dados);
     // a conta pode ter até 2 personagens: usa o escolhido no lobby (sempre da própria conta)
-    // luta do grupo em andamento: a cada toque basta saber de quem é o personagem, sem ler a ficha inteira
-    const leve = acao === 'lutaViva' && VIVA_LEVE.includes(dados?.op);
-    let consulta = admin.from('personagens').select(leve ? 'id,user_id,sessao:estado_servidor->>sessao' : '*').eq('user_id', user.id);
+    let consulta = admin.from('personagens').select('*').eq('user_id', user.id);
     if (pid) consulta = consulta.eq('id', pid);
     const { data: linhas, error: erroLer } = await consulta.order('criado_em').limit(1);
     const linha = linhas && linhas[0];
-    if (erroLer) return responder({ erro: 'O servidor não respondeu. Tente de novo.' }, 503); // o banco falhou por um instante: o jogo manda de novo, sem perder o prêmio
-    if (!linha) return responder({ erro: 'Personagem não encontrado.' }, 404);
+    if (erroLer || !linha) return responder({ erro: 'Personagem não encontrado.' }, 404);
 
-    const posse = leve ? linha.sessao : linha.estado_servidor?.sessao;
+    const posse = linha.estado_servidor?.sessao;
     if (posse && posse !== sessao) return responder({ erro: 'Sua conta entrou em outro lugar. Recarregue a página para jogar por aqui.', outroLugar: true }, 409);
 
-    let p = leve ? linha : REGRAS.normalizar(linha);
+    const p = REGRAS.normalizar(linha);
     const ctx = {
       zonas: ZONAS_DADOS,
       agora: Date.now(), rnd: Math.random,
       novaSemente: () => crypto.getRandomValues(new Uint32Array(1))[0],
     };
     if(acao==='sessaoPX') return await sessaoPX(admin,p,dados||{},ctx);
-    if(acao==='lutaViva') return await vivaPX(admin,p,dados||{},ctx);
     if(acao==='torre' && dados?.op==='premio') ctx.podioTorre=await podioTorrePX(admin,REGRAS.semanaDaTorre(ctx.agora)-1);
     // o prêmio do reino depende da conta de todos: manda as pinceladas desta pessoa e lê o total antes
     if(acao==='reino') ctx.reino=await reinoPX(admin,p.id,REGRAS.enviarReino(p,ctx.agora,true),ctx.agora);
     const luta=p.estado_servidor.combate;
     if(luta?.sala) {
-      // começou outra luta ou foi para outro lugar: larga a do grupo. O resto espera ela acabar.
-      if(luta.viva && ['iniciarCombate','teleporte','torre'].includes(acao)) { await largarVivaPX(admin,p,ctx); p = await relerPX(admin,p); }
-      else if(luta.inicio>ctx.agora-1800000) return responder({erro:'Batalha de Party em andamento.'},400);
-      else delete p.estado_servidor.combate;
+      if(luta.inicio>ctx.agora-1800000) return responder({erro:'Batalha de Party em andamento.'},400);
+      delete p.estado_servidor.combate;
     }
     const r = ACOES.executar(p, acao, dados || {}, ctx);
     if (r.erro) return responder({ erro: r.erro }, 400);
-    if (r.diferente) await anotarFalhaPX(admin, crypto.randomUUID(), { quem: p.id, ...r.diferente });
 
     const envios = REGRAS.enviarReino(p, ctx.agora), atualizar = {};
     for (const campo of ACOES.CAMPOS) atualizar[campo] = p[campo];

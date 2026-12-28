@@ -5,7 +5,7 @@ for(const f of fs.readdirSync('src').filter(f=>f.endsWith('.js'))) new vm.Script
 const avisos=[]; // o que o servidor manda pronto para quem está na luta em grupo
 const ctx=vm.createContext({console,structuredClone,crypto,Response,URL,Date,AbortSignal,Deno:{serve(){},env:{get:()=>'https://x.test'}},
   fetch:async(url,o)=>{assert.equal(url,'https://x.test/realtime/v1/api/broadcast');avisos.push(...JSON.parse(o.body).messages);return {ok:true}}});
-vm.runInContext(['src/mapa.js','src/regras.js','src/tempo-real.js','src/acoes.js','supabase/funcao-entrada.js'].map(read).join('\n')+'\nglobalThis.reg=REGRAS;globalThis.mb=mulberry32;globalThis.z=ZONAS_DADOS;globalThis.ac=ACOES;',ctx);
+vm.runInContext(['src/mapa.js','src/regras.js','src/acoes.js','supabase/funcao-entrada.js'].map(read).join('\n')+'\nglobalThis.reg=REGRAS;globalThis.mb=mulberry32;globalThis.z=ZONAS_DADOS;globalThis.ac=ACOES;',ctx);
 const R=ctx.reg;
 console.log('Catálogo',R.ARSENAL.length,'Zonas',Object.keys(ctx.z).length);
 for(const [id,z] of Object.entries(ctx.z))for(const m of z.monstros)assert.ok(R.MONSTROS[m.tipo],id+' '+m.tipo);
@@ -262,6 +262,16 @@ await enviar(0,'confirmar'); await enviar(1,'ofertar',{itens:[ids[1]]});assert.o
 await enviar(0,'confirmar');await enviar(1,'confirmar');assert.equal(r.fim,'Troca concluída');
 assert.equal(avisos.length,0,'a troca não vai pelo canal da luta');
 console.log('Troca OK');
+{ // jogo aberto desde antes de uma mudança de mapa: o monstro da tela não é o do servidor, e a luta é recusada em vez de vir outro bicho
+  const S='serra_prisma',l=ctx.z[S].monstros,v=ctx.z[S].veios,c={zonas:ctx.z,agora:Date.now(),rnd:()=>.5,novaSemente:()=>7,participantes:4};
+  const pede=(acao,d)=>ctx.ac.executar(R.normalizar({id:'t',nome:'Teste',classe:'guardiao',nivel:44,xp:0,matizes:{aureo:80},inventario:{},estado_servidor:{}}),acao,{zona:S,...d},c).erro||'';
+  const luta=(i,d)=>pede('iniciarCombate',{monstro:i,monstros:[i],...d}),mora=i=>({x:l[i].x,y:l[i].y});
+  l.forEach((m,i)=>{if(R.MONSTROS[m.tipo].mundial)return;for(const [dx,dy] of [[0,0],[4,0],[-4,0],[0,4],[0,-4],[3,3]]){const centro={x:m.x+dx,y:m.y+dy};assert.equal(luta(i,{centro}),'','perto '+i);assert.equal(luta(i,{centro,tipos:[m.tipo]}),'');}});
+  const monge=l.findIndex(m=>m.tipo==='monge_vazio'),tita=l.findIndex(m=>m.tipo==='tita_cristal');
+  assert.match(luta(tita,{centro:mora(tita),tipos:['monge_vazio']}),/versão antiga/);assert.match(luta(tita,{centro:mora(monge)}),/versão antiga/);
+  assert.match(pede('minerar',{veio:0,tipo:v[0].tipo==='sal'?'rubro':'sal'}),/versão antiga/);assert.ok(!/versão antiga/.test(pede('minerar',{veio:0,tipo:v[0].tipo})));
+  console.log('Jogo numa versão antiga OK');
+}
 const batalha={zona,monstros:[idx]};
 await assert.rejects(post(0,{op:'party',destinos:[ids[1]],batalha}),/Raid/);
 r=await post(0,{op:'party',destinos:ids.slice(1),batalha});

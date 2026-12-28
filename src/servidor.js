@@ -29,6 +29,37 @@ const SERVIDOR = {
   sessao: crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(5)), (n) => n.toString(16).padStart(8, '0')).join('-'),
   perdeuPosse: false,
 
+  // O jogo aberto aqui é de antes da última atualização. Obrigatório: o servidor recusou uma ação por causa disso.
+  versaoAntiga(obrigatorio) {
+    if (this.perdeuPosse || document.querySelector('.versao-antiga')) return;
+    const modal = document.createElement('div');
+    modal.className = 'modal-detalhe-item versao-antiga' + (obrigatorio ? ' outro-lugar' : ''); // a obrigatória não some quando uma luta abre
+    modal.setAttribute('role', 'alertdialog');
+    modal.innerHTML = `<div class="detalhe-caixa pronta"><h2>O jogo foi atualizado</h2>
+      <p>${obrigatorio ? 'O seu ainda está na versão antiga, e os monstros do mapa mudaram de lugar. Atualize para continuar.' : 'Chegou uma versão nova. Atualize para jogar com tudo no lugar certo.'}</p>
+      <small>Leva alguns segundos e seu progresso está salvo.</small>
+      <div class="detalhe-acoes"><button type="button" class="destaque">Atualizar agora</button>${obrigatorio ? '' : '<button type="button">Depois</button>'}</div></div>`;
+    const [agora, depois] = modal.querySelectorAll('button');
+    agora.onclick = () => location.reload();
+    if (depois) depois.onclick = () => modal.remove();
+    document.body.appendChild(modal);
+  },
+
+  // Quem deixa o jogo aberto por dias não recebe as atualizações: ao voltar para ele, e de hora em hora, confere se saiu versão nova.
+  versaoVistaEm: Date.now(),
+  async conferirVersao() {
+    if (document.hidden || !window.jogo?.scene || Date.now() - this.versaoVistaEm < 600000) return;
+    const cena = window.jogo.scene.getScene('mundo');
+    if (!cena?.sys?.isActive() || cena.emCombate || cena.iniciandoCombate) return;
+    this.versaoVistaEm = Date.now();
+    const daqui = Number(document.querySelector('script[src*="src/main.js?v=b"]')?.src.match(/v=b(\d+)/)?.[1]);
+    if (!daqui) return;
+    try {
+      const nova = Number((await (await fetch(location.pathname, { cache: 'no-cache' })).text()).match(/src\/main\.js\?v=b(\d+)/)?.[1]);
+      if (nova > daqui && !cena.emCombate) this.versaoAntiga(false);
+    } catch (_) { /* sem internet: confere na próxima */ }
+  },
+
   // A conta foi aberta em outro lugar: para o jogo aqui, sem gravar nada por cima, e avisa.
   outroLugar(rede) {
     if (this.perdeuPosse) return;
@@ -106,10 +137,11 @@ const SERVIDOR = {
         FUNCAO_JOGO.conferir(error);
         let msg = 'O servidor não respondeu. Tente de novo.';
         try { const corpo = await error.context.json(); if (corpo?.erro) msg = corpo.erro; if (corpo?.outroLugar) this.outroLugar(cena.rede); } catch (_) { /* sem corpo */ }
+        if (/versão antiga/i.test(msg)) this.versaoAntiga(true);
         const st = error.context?.status;
         return { erro: msg, tentar: !st || st >= 500 || st === 429 };
       }
-      if (data?.erro) return { erro: data.erro };
+      if (data?.erro) { if (/versão antiga/i.test(data.erro)) this.versaoAntiga(true); return { erro: data.erro }; }
       const { zona, x, y, ...ficha } = data.personagem; // quem sabe onde o boneco está é o mapa
       Object.assign(cena.personagem, REGRAS.normalizar({ ...cena.personagem, ...ficha }));
       if (data.resposta?.reino) REINO_COR.receber(data.resposta.reino);
@@ -120,3 +152,7 @@ const SERVIDOR = {
     }
   },
 };
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('visibilitychange', () => SERVIDOR.conferirVersao());
+  setInterval(() => SERVIDOR.conferirVersao(), 3600000);
+}

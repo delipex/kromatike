@@ -1,6 +1,6 @@
 // Simula o jogo online neste computador: o servidor de verdade (supabase/functions/jogo) com um banco de mentira na memória.
 // Uso: node tools/simular-online.cjs → http://localhost:8090/?u=1 (abra duas abas; ?u=2, ?u=3... são outras contas)
-// http://localhost:8090/quatro abre quatro contas lado a lado. ATRASO=1 imita a distância até o servidor; AVISO=nao perde de propósito a jogada pronta.
+// http://localhost:8090/quatro abre quatro contas lado a lado. ATRASO=1 imita a distância até o servidor (ATRASO=170, celular com internet comum); AVISO=nao perde de propósito a jogada pronta.
 // Nada aqui fala com o Supabase nem com o jogo no ar. Rode "node supabase/montar-funcao.js" antes, se mudou o servidor.
 const http=require('http'),fs=require('fs'),path=require('path'),vm=require('vm');
 const RAIZ=path.join(__dirname,'..'),PORTA=Number(process.env.PORTA)||8090;
@@ -62,7 +62,7 @@ function rpcNavegador(uid,nome,d){
   return null;
 }
 // a jogada pronta da luta em grupo: do servidor para quem está na sala (supabase/etapa19.sql)
-const ouvintes=new Set(),LONGE=process.env.ATRASO?70:0,espera=ms=>new Promise(ok=>setTimeout(ok,ms));
+const ouvintes=new Set(),LONGE=Number(process.env.ATRASO)>1?Number(process.env.ATRASO):process.env.ATRASO?70:0,espera=ms=>new Promise(ok=>setTimeout(ok,ms));
 const naLuta=(uid,topico)=>T.prizmax_salas.some(s=>'px-luta-'+s.id===topico&&T.personagens.some(p=>p.user_id===uid&&s.dados.convites.includes(p.id)));
 async function avisar(url,{body}){
   if(!url.endsWith('/realtime/v1/api/broadcast'))throw Error('endereço desconhecido: '+url);

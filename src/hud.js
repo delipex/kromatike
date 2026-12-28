@@ -305,12 +305,10 @@ const HUD = (() => {
     ultimasAtivas = ativas;
     $('hud-slots').innerHTML = REGRAS.ativasDe(p).map((id, i) => {
       const h = REGRAS.HABILIDADES[id];
-      return `<button class="slot" data-hab="${id}" style="--c:${COR_HAB[h.cor] || COR_HAB.neutra}" data-dica="${escapar(h.nome)} · ${h.custo} energia · ${escapar(h.desc)}">
-        <img src="arte/habilidades/${h.icone}.png" alt="${escapar(h.nome)}"><kbd>${i + 1}</kbd><b class="custo">${h.custo}</b><b class="rec"></b></button>`;
-    }).join('') + '<button class="slot pocao" style="--c:#e05a4a" title="Beber poção (Q)" aria-label="Beber poção"><px-i style="--i:' + ICONES.LISTA.indexOf('pocao') + '"></px-i><kbd>Q</kbd><b class="custo"></b><b class="rec"></b></button><button class="slot editar" title="Escolher habilidades" aria-label="Escolher habilidades">+</button>';
-    // parado, o toque explica a habilidade; na luta em tempo real, usa
-    document.querySelectorAll('#hud-slots .slot[data-hab]').forEach((b) => b.onclick = () => (cena()?.luta ? cena().luta.selecionar(b.dataset.hab) : aviso(b.dataset.dica, 5000)));
-    document.querySelector('#hud-slots .pocao').onclick = () => cena()?.luta?.beberPocao();
+      return `<button class="slot" style="--c:${COR_HAB[h.cor] || COR_HAB.neutra}" data-dica="${escapar(h.nome)} · ${h.custo} energia · ${escapar(h.desc)}">
+        <img src="arte/habilidades/${h.icone}.png" alt="${escapar(h.nome)}"><kbd>${i + 1}</kbd></button>`;
+    }).join('') + '<button class="slot editar" title="Escolher habilidades" aria-label="Escolher habilidades">+</button>';
+    document.querySelectorAll('#hud-slots .slot:not(.editar)').forEach((b) => b.onclick = () => aviso(b.dataset.dica, 5000));
     document.querySelector('#hud-slots .editar').onclick = () => $('btn-habilidades').click();
   }
 

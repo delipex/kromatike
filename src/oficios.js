@@ -349,7 +349,7 @@ Object.assign(CenaMundo.prototype, {
       checarCancel.remove(false);
       limparUiColeta();
       if (!this.minerando) return;
-      const resp = await SERVIDOR.acao(this, 'minerar', { veio: v.indice, zona: this.zona, sementeDungeon: this.sementeDungeon || 0 });
+      const resp = await SERVIDOR.acao(this, 'minerar', { veio: v.indice, tipo: v.tipo, zona: this.zona, sementeDungeon: this.sementeDungeon || 0 });
       this.minerando = false;
       if (!this.sys || !this.sys.isActive()) return;
       if (resp.erro) { this.mostrarAviso(resp.erro); return; }
@@ -497,7 +497,7 @@ const MINIATURAS = {
   carregar() {
     return this.pedido ||= new Promise((ok) => {
       const s = document.createElement('script');
-      s.src = 'src/icones-colecoes.js?v=b152';
+      s.src = 'src/icones-colecoes.js?v=b153';
       s.onload = () => { this.preencher(); ok(true); };
       s.onerror = () => { s.remove(); setTimeout(() => { this.pedido = null; }, 3000); ok(false); };
       document.head.append(s);
