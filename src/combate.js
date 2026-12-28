@@ -92,6 +92,7 @@ class CenaCombate extends Phaser.Scene {
     this.relogio = null;
     this.fimMostrado = false;
     this.arvoresApagadas = [];
+    this.soltos = {}; this.premio = null; this.passeio = null; this.fimDaPreparacao = null;
   }
 
   preload() { if (this.dados.torre) TORRE_PRISMA.carregar(this); }
@@ -242,6 +243,11 @@ class CenaCombate extends Phaser.Scene {
       this.clicouCasa(this.casaDoToque(ptr.worldX, ptr.worldY));
     });
     this.input.keyboard.on('keydown', (ev) => {
+      if (this.fimMostrado) { // Enter ou Espaço também fecham o resultado
+        const bs = this.ui?.querySelectorAll('.fim-combate button');
+        if (!ev.repeat && bs?.length === 1 && performance.now() - (this.fimEm || Infinity) > 600 && (ev.key === ' ' || ev.key === 'Enter')) bs[0].click();
+        return;
+      }
       const k = ev.key.toLowerCase();
       const n = Number(ev.key);
       if (n >= 1 && n <= j.habilidades.length) this.selecionar(j.habilidades[n - 1]);
@@ -279,7 +285,7 @@ class CenaCombate extends Phaser.Scene {
     const s=this.sessaoPX;
     if(cmd && cmd.op!=='cancelar' && s.ativo!==this.meuIdCombate()) return;
     this.pxOcupado=true;
-    if(cmd && cmd.op!=='cancelar'){ this.ocupado=true; this.limparRealces(); }
+    if(cmd && cmd.op!=='cancelar'){ this.ocupado=true; this.limparRealces(); this.adiantarPX(cmd); }
     try {
       const r=await SOCIAL.pedir(this.dados.mundo,{sala:s.sala,v:s.v,op:cmd?'jogar':'ler',...cmd});
       if(!this.sys?.isActive()||this.sessaoPX!==s)return;
@@ -308,6 +314,7 @@ class CenaCombate extends Phaser.Scene {
     } finally {
       if(this.sessaoPX?.sala===s.sala){
         this.pxOcupado=false;
+        this.desfazerPX(); // recusou ou a conexão caiu: o corpo volta para onde estava
         if(cmd && this.ocupado){this.ocupado=false;if(!this.esperandoAliado && !this.fimMostrado)this.mostrarRealces();}
         const fila=this.pxFila, ler=this.pxPendente;
         this.pxFila=null;this.pxPendente=false;
@@ -316,6 +323,47 @@ class CenaCombate extends Phaser.Scene {
         if((fila||ler)&&!this.fimMostrado)this.time.delayedCall(25,()=>this.sincronizarPX(fila));
       }
     }
+  }
+  // Em grupo quem decide é o servidor. Enquanto a resposta não chega, o corpo já anda ou já arma o golpe: só o desenho, nada a mais é enviado.
+  adiantarPX(cmd){
+    const j=this.estado.atores.jogador, s=this.sprites.jogador;
+    try {
+      if(cmd.acao==='m'){
+        const passos=REGRAS.mover(structuredClone(this.estado),'jogador',cmd).eventos?.[0]?.passos;
+        if(!passos?.length)return;
+        const p=this.passeio={x:cmd.x,y:cmd.y,vale:true};
+        this.solto('jogador',this.passearPX(s,passos,p));
+      }else if(cmd.acao==='h'){
+        const h=REGRAS.HABILIDADES[cmd.hab];
+        this.virarParaCasa('jogador',cmd.x,cmd.y);
+        this.contorno(s,EFEITOS.plano(h,cmd.hab,j).cor,420);
+        this.texto(s,h.nome,'#e8e8ee',13,-62);
+        this.passeio={golpe:VISUAL.golpear(s,0)};
+      }
+    } catch(err) { console.error('Erro ao adiantar a jogada:',err); }
+  }
+  async passearPX(s,passos,p){
+    await this.assentado('jogador');
+    for(const c of passos){
+      if(!p.vale||!s.scene)return;
+      const t=this.tela(c.x,c.y);
+      VISUAL.andar(s,t.x-s.x,t.y+6-s.y);
+      s.setDepth(prof(c.x,c.y)+0.5);
+      await this.tween({targets:s,x:t.x,y:t.y+6,duration:passos.length>2?110:140,onUpdate:()=>{
+        this.escudos.jogador.setPosition(s.x,s.y-22);
+        if(this.auraJogador?.scene)this.auraJogador.setPosition(s.x,s.y-2).setDepth(prof(c.x,c.y)-0.1);
+      }});
+    }
+    if(!p.vale||!s.scene)return;
+    VISUAL.parar(s);
+    if(this.passeio!==p)this.encararPX(null); // a resposta já chegou: volta a olhar para o inimigo
+  }
+  desfazerPX(){
+    const p=this.passeio, s=this.sprites?.jogador;
+    this.passeio=null;
+    if(!p || !s?.scene || !this.sys?.isActive())return;
+    if(p.vale){p.vale=false;this.tweens.killTweensOf(s);this.posicionar('jogador');}
+    VISUAL.parar(s);
   }
   // de quanto em quanto tempo conferir a sala por garantia: menos quando as jogadas já chegam prontas
   folgaPX(){
@@ -347,7 +395,7 @@ class CenaCombate extends Phaser.Scene {
     clearInterval(this.timerPX);
     this.dados.aoTerminar({fim:resultado.fim,oficial:resultado,ranking:resultado.fim==='abandono'?null:ranking});
   }
-  efeitosPartyPX(r,antes) {
+  efeitosPartyPX(r,antes,andei=false) {
     const localizar=a=>this.sprites[a.id]||this.aliados.get(a.uid)?.sprite;
     // golpe avisado na luta em grupo: se a marca antiga sumiu e o chefe não foi interrompido, ela estourou
     for(const m of Object.values(antes.atores)){
@@ -368,7 +416,7 @@ class CenaCombate extends Phaser.Scene {
       if(delta>0)EFEITOS.cura(this,sprite,a.lado==='jogador'&&luz);
       else if(a.escudo>old.escudo)EFEITOS.redoma(this,sprite,a.lado==='jogador'&&luz?0xffe08a:undefined);
       if(a.lado==='monstro' && a.vida<=0 && old.vida>0)EFEITOS.desfazer(this,sprite,EFEITOS.monstroElem(a.tipo));
-      if(old.x!==a.x || old.y!==a.y){
+      if((old.x!==a.x || old.y!==a.y) && !(andei && a.id==='jogador')){
         const de=this.tela(old.x,old.y), x=sprite.x,y=sprite.y;
         this.tweens.killTweensOf(sprite,'x,y');
         sprite.setPosition(de.x,de.y+6);
@@ -409,9 +457,12 @@ class CenaCombate extends Phaser.Scene {
     this.ocupado=false;
     this.emPreparacao=false;
     this.prazoPX=Date.now()+r.ate-r.agora;
+    // já andei na tela e o servidor confirmou a mesma casa: deixa o passo terminar
+    const p=this.passeio, eu=this.estado.atores.jogador, andei=!!p?.vale && eu?.x===p.x && eu.y===p.y;
+    if(andei || (p && !p.vale))this.passeio=null; else this.desfazerPX();
     for(const a of Object.values(this.estado.atores)){
       if(this.sprites[a.id]){
-        this.posicionar(a.id);
+        if(!(andei && a.id==='jogador'))this.posicionar(a.id);
         this.sprites[a.id].setVisible(a.vida>0);
       }else if(a.uid){
         if(!this.aliados.has(a.uid)){
@@ -430,14 +481,15 @@ class CenaCombate extends Phaser.Scene {
     }
     // enfeite não pode segurar a vez: se uma animação falhar, a luta continua
     try {
-      this.encararPX(antes && antes!==r.arena?r.efeitos:null);
-      if(antes && antes!==r.arena)this.efeitosPartyPX(r,antes);
+      if(!(andei && this.soltos.jogador))this.encararPX(antes && antes!==r.arena?r.efeitos:null);
+      if(antes && antes!==r.arena)this.efeitosPartyPX(r,antes,andei);
     } catch(err) { console.error('Erro ao animar a Party:',err); }
     this.desenharChao();
     this.atualizarUi();
     if(!this.esperandoAliado && !this.estado.fim) this.mostrarRealces();
     else this.limparRealces();
     this.mensagem((this.esperandoAliado?'Vez de '+(r.membros?.[r.ativo]?.nome||'Aliado'):'Sua vez')+' · '+Math.max(0,Math.ceil((r.ate-r.agora)/1000))+'s');
+    this.passarSozinho();
   }
   iniciarPX(){
     this.pxFila=null;this.pxPendente=false;this.pxAviso=null;this.errosPX=0;
@@ -458,17 +510,18 @@ class CenaCombate extends Phaser.Scene {
     },800);
     this.events.once('shutdown',()=>{clearInterval(this.timerPX);this.canalPX?.fechar();this.lutaPX?.fechar();});
   }
+  // Tempo para olhar a arena. Não prende ninguém: a primeira habilidade ou passo já começa a luta.
   iniciarPreparacao(segundos = 5) {
     this.emPreparacao = true;
-    this.ocupado = true;
+    this.ocupado = false;
+    this.mostrarRealces();
     this.atualizarUi();
     this.desenharPerigo();
     const banner = document.createElement('div');
     banner.className = 'prep-combate';
-    banner.innerHTML = `<div class="prep-titulo">⚔ Preparando batalha... <b data-prep-seg>${segundos}s</b></div>
+    banner.innerHTML = `<div class="prep-titulo">⚔ Olhe a arena <b data-prep-seg>${segundos}s</b></div>
       <div class="prep-barra"><i data-prep-fill></i></div>
-      <small>Inspecione os monstros e o alcance (R) antes do Turno 1</small>
-      <button type="button" class="btn-skip-prep" data-skip-prep>⚡ Começar Agora</button>`;
+      <small>Se já sabe o que fazer, é só jogar</small>`;
     // a caixa fica logo acima das habilidades, seja qual for a altura delas na tela
     const base = this.ui?.querySelector('.base'), alto = base ? innerHeight - base.getBoundingClientRect().top : 0;
     if (alto > 60 && alto < innerHeight * 0.6) banner.style.setProperty('--acima-base', `${Math.round(alto + 8)}px`);
@@ -488,7 +541,7 @@ class CenaCombate extends Phaser.Scene {
         this.comecarTurnoJogador();
       }
     };
-    banner.querySelector('[data-skip-prep]')?.addEventListener('click', finalizarPrep);
+    this.fimDaPreparacao = finalizarPrep;
     const segEl = banner.querySelector('[data-prep-seg]');
     const fillEl = banner.querySelector('[data-prep-fill]');
     const totalMs = segundos * 1000;
@@ -1255,11 +1308,13 @@ class CenaCombate extends Phaser.Scene {
     const eu = this.estado.atores.jogador;
     const naMira = REGRAS.monstrosVivos(this.estado).some((m) => m.golpeAvisado?.casas.some((c) => c.x === eu.x && c.y === eu.y));
     const avisado = REGRAS.monstrosVivos(this.estado).some((m) => m.golpeAvisado);
+    if (this.semNadaAFazer()) { this.passarSozinho(1100); return; } // congelado: não há o que escolher
     this.mensagem(naMira ? '⚠ O chão vai estourar! Saia das casas marcadas antes de passar a vez.' : avisado ? 'Você está a salvo aqui. Não termine a vez numa casa marcada.' : `Toque numa casa clara para andar, ou escolha uma habilidade (1 a ${eu.habilidades.length}).`);
   }
 
   async encerrarTurno() {
     if(this.sessaoPX)return this.sincronizarPX({acao:'p'});
+    if (this.emPreparacao) { this.fimDaPreparacao?.(); return; } // na preparação, passar só começa a luta
     const e = this.estado;
     if (e.vez !== 'jogador' || e.fim || this.ocupado || this.esperandoAliado) return;
     this.ocupado = true;
@@ -1290,7 +1345,7 @@ class CenaCombate extends Phaser.Scene {
       this.atualizarUi();
       await this.animarTodos(r.eventos);
       if (await this.checarFim()) return;
-      await this.esperar(350);
+      await this.esperar(160);
       r = REGRAS.turnoMonstro(e, this.rnd);
       await this.animarTodos(r.eventos);
       if (await this.checarFim()) return;
@@ -1314,6 +1369,7 @@ class CenaCombate extends Phaser.Scene {
   selecionar(habId) {
     const e = this.estado;
     if (e.vez !== 'jogador' || e.fim || this.ocupado) return;
+    if (this.emPreparacao) { if (!habId) return; this.fimDaPreparacao?.(); }
     if (this.esperandoAliado || (this.salaId && !this.ehMinhaVezSequencial())) {
       this.mensagem('Aguardando a vez deste aliado na sequência da Party.');
       return;
@@ -1404,6 +1460,7 @@ class CenaCombate extends Phaser.Scene {
     if(this.sessaoPX)return this.sincronizarPX({acao:'d'});
     const e = this.estado;
     if (e.vez !== 'jogador' || e.fim || this.ocupado) return;
+    if (this.emPreparacao) this.fimDaPreparacao?.();
     const r = REGRAS.usarDefesa(e, 'jogador');
     if (r.erro) { this.mensagem(r.erro); return; }
     this.jogadas.push({ a: 'd' });
@@ -1421,12 +1478,14 @@ class CenaCombate extends Phaser.Scene {
     this.mostrarRealces();
     this.atualizarUi();
     this.mensagem('Postura de Guarda ativa: -15% dano recebido e +15% Crítico no próximo ataque.');
+    this.passarSozinho();
   }
 
   async beberPocao() {
     if(this.sessaoPX)return this.sincronizarPX({acao:'po'});
     const e = this.estado;
     if (e.vez !== 'jogador' || e.fim || this.ocupado) return;
+    if (this.emPreparacao) this.fimDaPreparacao?.();
     const r = REGRAS.usarPocao(e, 'jogador');
     if (r.erro) { this.mensagem(r.erro); return; }
     this.jogadas.push({ a: 'po' });
@@ -1444,6 +1503,7 @@ class CenaCombate extends Phaser.Scene {
     this.habSelecionada = null;
     this.mostrarRealces();
     this.atualizarUi();
+    this.passarSozinho();
   }
 
   // O corpo do personagem cobre as casas de trás: tocar nele (ou bem perto dos pés) vale a casa em que ele está
@@ -1508,6 +1568,7 @@ class CenaCombate extends Phaser.Scene {
       this.mensagem('Aguardando a vez deste aliado na sequência da Party.');
       return;
     }
+    if (this.emPreparacao && REGRAS.alcancaveis(e, e.atores.jogador).has(REGRAS.chave(c.x, c.y))) this.fimDaPreparacao?.();
     let r;
     if (this.habSelecionada) {
       r = REGRAS.usarHabilidade(e, 'jogador', this.habSelecionada, c, this.rnd);
@@ -1541,7 +1602,21 @@ class CenaCombate extends Phaser.Scene {
     this.habSelecionada = null;
     this.mostrarRealces();
     this.atualizarUi();
-    this.mensagem(e.atores.jogador.energia === 0 ? 'Sem energia. Passe o turno.' : '');
+    this.mensagem('');
+    this.passarSozinho();
+  }
+
+  // Acabou a energia e nenhuma habilidade de graça sobrou: a vez passa sozinha, sem precisar do botão
+  semNadaAFazer() {
+    const e = this.estado, j = e.atores.jogador;
+    if (e.fim || e.vez !== 'jogador' || this.ocupado || this.esperandoAliado || this.emPreparacao || this.fimMostrado || !(j.vida > 0) || j.energia > 0) return false;
+    return !j.habilidades.some((id) => { const h = REGRAS.HABILIDADES[id]; return !h.custo && !(j.recargas[id] > 0) && !(h.custoVida && j.vida <= h.custoVida) && !(h.vidaPct && j.vida <= j.vidaMax * (h.vidaPct + 0.1)); });
+  }
+  passarSozinho(ms = 650) {
+    if (!this.semNadaAFazer()) return;
+    const turno = this.estado.turno;
+    this.mensagem('Sem energia: passando a vez…');
+    this.time.delayedCall(ms, () => { if (this.sys?.isActive() && this.estado.turno === turno && this.semNadaAFazer()) this.encerrarTurno(); });
   }
 
   // ---------- Aliados da Party na mesma arena (Realtime Broadcast) ----------
@@ -1684,22 +1759,44 @@ class CenaCombate extends Phaser.Scene {
     this.encarar();
   }
 
+  // O que termina por conta própria (o corpo voltando do golpe, o tremor de quem apanhou) não segura a luta:
+  // só espera quem for mexer no mesmo boneco.
+  solto(id, promessa) {
+    const p = Promise.all([this.soltos[id], promessa]).then(() => { if (this.soltos[id] === p) delete this.soltos[id]; });
+    this.soltos[id] = p;
+  }
+  assentado(...ids) { return Promise.all(ids.map((id) => this.soltos[id])); }
+  // pausa para ler o que aconteceu, conforme o que vem depois
+  ler(ev, prox) {
+    if (!prox) return this.esperar(80); // acabou: a vez já pode andar, o texto continua subindo
+    if (prox.tipo === 'empurrao' || prox.tipo === 'explosao') return this.esperar(110);
+    if (prox.tipo === 'dano') return this.esperar(prox.alvo === ev.alvo ? 170 : 60); // uma área acerta todos quase juntos
+    if (['cura', 'escudo', 'status', 'runa', 'ressonancia'].includes(prox.tipo)) return this.esperar(110);
+    return this.esperar(230); // começa outra jogada
+  }
+
   async animarTodos(eventos) {
-    for (const ev of eventos) await this.animar(ev);
+    // decidiu a luta: o prêmio já vai sendo gravado enquanto o último golpe aparece
+    if (this.estado.fim === 'vitoria' && !this.premio) this.premio = SERVIDOR.finalizarLuta(this.dados.mundo, this.jogadas);
+    for (let i = 0; i < eventos.length; i++) await this.animar(eventos[i], eventos.slice(i + 1).find((o) => o.tipo !== 'turno' && o.tipo !== 'chao'));
     if (this.sys && this.sys.isActive()) this.desenharChao(); // skills podem mudar o chão sem avisar
   }
 
-  async animar(ev) {
+  async animar(ev, prox) {
     if (!this.sys || !this.sys.isActive()) return;
+    if (['mover', 'salto', 'teleporte', 'troca', 'empurrao', 'uso', 'dano'].includes(ev.tipo)) {
+      await this.assentado(ev.tipo === 'dano' ? ev.alvo : ev.ator, ev.alvo, ev.a, ev.b);
+      if (!this.sys || !this.sys.isActive()) return;
+    }
     if (ev.tipo === 'mover') {
       if (!ev.passos || !ev.passos.length) return;
       if (ev.ator === 'jogador') this.olharId = null; // andou por conta própria: volta a olhar para o monstro focado
-      await this.andarPor(ev.ator, ev.passos, 150);
+      await this.andarPor(ev.ator, ev.passos, ev.passos.length > 2 ? 110 : 140);
     } else if (ev.tipo === 'salto') {
       if (!ev.passos || !ev.passos.length) return;
       const s = this.sprites[ev.ator];
       this.tweens.add({ targets: s, scaleY: 1.15, duration: 90, yoyo: true });
-      await this.andarPor(ev.ator, ev.passos, 140);
+      await this.andarPor(ev.ator, ev.passos, 120);
     } else if (ev.tipo === 'teleporte') {
       if (!ev.passos || !ev.passos.length) return;
       const s = this.sprites[ev.ator], fim = ev.passos[ev.passos.length - 1], p = this.tela(fim.x, fim.y);
@@ -1726,14 +1823,14 @@ class CenaCombate extends Phaser.Scene {
       EFEITOS.batida(this, s.x, s.y - 20, 'fogo', true);
       const a = this.estado.atores[ev.alvo];
       if (a) await EFEITOS.brotar(this, [a, ...hexVizinhos(a)], a, 'fogo', { tam: 0.6, passo: 40 });
-      await this.esperar(120);
+      await this.esperar(60);
     } else if (ev.tipo === 'aviso') {
       const de = this.sprites[ev.ator];
       this.texto(de, '⚠ ' + ev.nome, '#ffb050', 16, -66);
       this.registrarLog('mon', `${this.estado.atores[ev.ator]?.nome || 'Chefe'} prepara <b>${ev.nome}</b>: saia das casas marcadas.`);
       this.cameras.main.shake(120, 0.002);
       this.desenharAvisos();
-      await this.tween({ targets: {}, duration: 420 });
+      await this.ler(ev, prox);
     } else if (ev.tipo === 'estouro') {
       const de = this.sprites[ev.ator];
       this.texto(de, ev.nome, '#ff7a3c', 16, -66);
@@ -1783,7 +1880,7 @@ class CenaCombate extends Phaser.Scene {
         const pose = VISUAL.golpear(de, 0);
         await this.tween({ targets: de, x: ox - dx / L * 4, y: oy - dy / L * 4, duration: pose ? 110 : 60 });
         if (pose) VISUAL.golpear(de, 1);
-        this.tweens.add({ targets: de, x: ox, y: oy, duration: 110, onComplete: () => de.scene && de.setPosition(ox, oy) });
+        this.solto(ev.ator, this.tween({ targets: de, x: ox, y: oy, duration: 110 }).then(() => de.scene && de.setPosition(ox, oy)));
         await EFEITOS.disparar(this, { x: ox + dx / L * 14, y: oy - EFEITOS.alturaDe(de) + dy / L * 8 }, { x: para.x, y: para.y - EFEITOS.alturaDe(para) }, h, pl, !!ev.especial);
         if (pose) VISUAL.parar(de);
       } else if (alvoAtor) {
@@ -1792,16 +1889,19 @@ class CenaCombate extends Phaser.Scene {
         const dx = para.x - ox, dy = para.y - oy, L = Math.hypot(dx, dy) || 1, avanco = Math.min(L * 0.5, 34), lado = dx >= 0 ? 1 : -1, pose = VISUAL.golpear(de, 0), gira = pose ? 0.35 : 1; // com a pose desenhada, o corpo quase não inclina
         // golpe em três tempos: puxa o corpo para trás, avança com o corte, volta
         this.contorno(de, pl.cor, 420);
-        await this.tween({ targets: de, x: ox - dx / L * 7, y: oy - dy / L * 7, angle: -6 * lado * gira, duration: pose ? 110 : 80, ease: 'Quad.easeOut' });
+        await this.tween({ targets: de, x: ox - dx / L * 7, y: oy - dy / L * 7, angle: -6 * lado * gira, duration: pose ? 110 : 120, ease: 'Quad.easeOut' });
         if (pose) VISUAL.golpear(de, 1);
         const alto = EFEITOS.alturaDe(para);
         EFEITOS.corte(this, para.x, para.y - alto, dx, dy, pl.elem, { modo: pl.modo, forte: !!ev.especial });
         await this.tween({ targets: de, x: ox + dx / L * avanco, y: oy + dy / L * avanco, angle: 9 * lado * gira, duration: 70, ease: 'Quad.easeIn' });
         EFEITOS.batida(this, para.x, para.y - alto, pl.elem, !!ev.especial);
         if (h && (h.rouboPct || h.curaSi)) EFEITOS.drenar(this, { x: para.x, y: para.y - alto }, { x: ox, y: oy - 40 }, h.rouboPct ? 'sangue' : 'cura');
-        await this.tween({ targets: de, x: ox, y: oy, angle: 0, duration: 120, delay: pose ? 40 : 0, ease: 'Quad.easeOut' });
-        de.setPosition(ox, oy).setAngle(0);
-        if (pose) VISUAL.parar(de);
+        // o número do dano sai na hora da batida; o corpo volta por conta própria
+        this.solto(ev.ator, this.tween({ targets: de, x: ox, y: oy, angle: 0, duration: 120, delay: pose ? 60 : 0, ease: 'Quad.easeOut' }).then(() => {
+          if (!de.scene) return;
+          de.setPosition(ox, oy).setAngle(0);
+          if (pose) VISUAL.parar(de);
+        }));
       } else if (h) EFEITOS.emSi(this, de, h, pl, { x: ev.x, y: ev.y });
     } else if (ev.tipo === 'dano') {
       const s = this.sprites[ev.alvo];
@@ -1818,7 +1918,7 @@ class CenaCombate extends Phaser.Scene {
       // quem apanha acende em volta e treme no lugar: dourado no crítico, verde na fraqueza, cinza quando resiste, vermelho no resto
       this.contorno(s, Phaser.Display.Color.HexStringToColor(corDano).color, ev.critico ? 420 : 320, ev.critico ? 3 : 2);
       const xs = s.x;
-      this.tweens.add({ targets: s, x: xs + (ev.critico ? 5 : 3), duration: 40, yoyo: true, repeat: 2, onComplete: () => s.scene && s.setX(xs), onStop: () => s.scene && s.setX(xs) });
+      this.solto(ev.alvo, this.tween({ targets: s, x: xs + (ev.critico ? 5 : 3), duration: 30, yoyo: true, repeat: ev.critico ? 2 : 1 }).then(() => s.scene && s.setX(xs)));
       const atorAlvo = this.estado.atores[ev.alvo];
       if (atorAlvo && atorAlvo.lado === 'monstro' && atorAlvo.vida <= 0) {
         this.tweens.add({ targets: s, alpha: 0, scaleY: 0.25, duration: 360 });
@@ -1826,18 +1926,18 @@ class CenaCombate extends Phaser.Scene {
         if (this.aneisInimigos && this.aneisInimigos[ev.alvo]) this.aneisInimigos[ev.alvo].setVisible(false);
       }
       this.atualizarUi();
-      await this.esperar(300);
+      await this.ler(ev, prox);
     } else if (ev.tipo === 'cura') {
       this.texto(this.sprites[ev.alvo], '+' + ev.valor, '#7ee08a', 20, -48);
       EFEITOS.cura(this, this.sprites[ev.alvo], this.curaDeLuz);
       this.registrarLog('cura', `${ev.alvo === 'jogador' ? 'Você' : this.estado.atores[ev.alvo]?.nome} curou <b>+${ev.valor}</b>.`);
       this.atualizarUi();
-      await this.esperar(280);
+      await this.ler(ev, prox);
     } else if (ev.tipo === 'escudo') {
       this.texto(this.sprites[ev.alvo], '🛡 Escudo ' + ev.valor, '#9fd3ff', 16, -48);
       EFEITOS.redoma(this, this.sprites[ev.alvo], this.curaDeLuz ? 0xffe08a : undefined);
       this.atualizarUi();
-      await this.esperar(260);
+      await this.ler(ev, prox);
     } else if (ev.tipo === 'runa') {
       const s = this.sprites[ev.alvo];
       if (s) {
@@ -1865,7 +1965,7 @@ class CenaCombate extends Phaser.Scene {
       }
       this.registrarLog('sis', `${ev.alvo === 'jogador' ? 'Você' : this.estado.atores[ev.alvo]?.nome} ativou <b>${ev.texto}</b>.`);
       this.atualizarUi();
-      await this.esperar(280);
+      await this.ler(ev, prox);
     } else if (ev.tipo === 'ressonancia') {
       const s = this.sprites[ev.alvo];
       if (s) {
@@ -1877,12 +1977,12 @@ class CenaCombate extends Phaser.Scene {
       }
       this.registrarLog('sis', `<b>${ev.texto}</b>`);
       this.atualizarUi();
-      await this.esperar(260);
+      await this.ler(ev, prox);
     } else if (ev.tipo === 'status') {
       this.texto(this.sprites[ev.alvo], ev.texto, '#c9a7ff', 15, -66);
       this.registrarLog('sis', `${ev.alvo === 'jogador' ? 'Você' : this.estado.atores[ev.alvo]?.nome}: ${ev.texto}`);
       this.atualizarUi();
-      await this.esperar(240);
+      await this.ler(ev, prox);
     }
   }
 
@@ -1903,9 +2003,8 @@ class CenaCombate extends Phaser.Scene {
     else {
       if (a.classe === 'guardiao' || a.classe === 'lamina') EFEITOS.corte(this, de.x, de.y - 14, 1, 0, pl.elem, { modo: 'giro', forte: raio > 1 });
       // golpe de aço em volta: faíscas, sem levantar pedra do chão
-      if (pl.elem === 'aco' && a.classe !== 'tecelao') { for (const c of casas) { const p = this.tela(c.x, c.y); EFEITOS.lascas(this, p.x, p.y - 12, 'aco', 4, 18); } await this.esperar(170); }
+      if (pl.elem === 'aco' && a.classe !== 'tecelao') { for (const c of casas) { const p = this.tela(c.x, c.y); EFEITOS.lascas(this, p.x, p.y - 12, 'aco', 4, 18); } await this.esperar(120); }
       else await EFEITOS.brotar(this, casas, centro, pl.elem, { tam: raio > 2 ? 0.5 : 0.66, passo: 50 });
-      await this.esperar(90);
     }
     if (pose) VISUAL.parar(de);
   }
@@ -1979,7 +2078,7 @@ class CenaCombate extends Phaser.Scene {
     const { nome, cores } = this.efeitoGolpe(tipo), forma = REGRAS.MONSTROS[tipo]?.especial?.avisado?.forma, muitas = casas.length > 24;
     // onda, leque e rachaduras correm a partir do chefe; os outros abrem do meio para fora
     const origem = chefe && ['onda', 'leque', 'perto', 'vortice', 'estrela'].includes(forma) ? chefe : casas[Math.floor(casas.length / 2)];
-    const esperas = [], subindo = [];
+    const sobe = [], esperas = [], subindo = [];
     this.cameras.main.shake(260, 0.007);
     for (const c of casas) {
       const p = this.tela(c.x, c.y), d = Math.min(8, hexDist(c, origem)) * 55, prf = prof(c.x, c.y) + 0.7, n0 = (c.x + c.y * 2) % 3;
@@ -1989,8 +2088,9 @@ class CenaCombate extends Phaser.Scene {
       const base = 'estouro_' + nome + (nome === 'prisma' ? (c.x + c.y * 3) % 4 : '');
       const o = this.add.image(p.x, p.y + 9, base + n0).setOrigin(0.5, 1).setScale(0.9, 0).setFlipX((c.x + c.y) % 2 === 1).setDepth(prf);
       subindo.push([o, base, n0]);
-      esperas.push(this.tween({ targets: o, scaleY: 1 + n0 * 0.1, delay: d, duration: 150, ease: 'Quad.easeOut', hold: 230 })
-        .then(() => this.tween({ targets: o, scaleY: 0.25, alpha: 0, duration: 260 })).then(() => o.destroy()));
+      const alto = this.tween({ targets: o, scaleY: 1 + n0 * 0.1, delay: d, duration: 150, ease: 'Quad.easeOut' });
+      sobe.push(alto);
+      esperas.push(alto.then(() => this.tween({ targets: o, scaleY: 0.25, alpha: 0, delay: 230, duration: 260 })).then(() => o.destroy()));
       for (let i = 0; i < (muitas ? 1 : 3); i++) {
         const f = this.add.rectangle(p.x + (i - 1) * 9, p.y - 6, 3, 3, cores[i % 2]).setDepth(prf + 0.1).setAlpha(0);
         this.tweens.add({ targets: f, y: p.y - 34 - i * 6, x: f.x + (i - 1) * 8, alpha: { from: 1, to: 0 }, delay: d + 60, duration: 420, onComplete: () => f.destroy() });
@@ -1998,8 +2098,9 @@ class CenaCombate extends Phaser.Scene {
     }
     let q = 0;
     const troca = this.time.addEvent({ delay: 80, loop: true, callback: () => { q++; for (const [o, base, n] of subindo) if (o.scene) o.setTexture(base + ((n + q) % 3)); } });
-    await Promise.all(esperas);
-    troca.remove();
+    Promise.all(esperas).then(() => troca.remove());
+    await Promise.all(sobe);
+    await this.esperar(120);
   }
 
   // fogo, gelo, espinhos, mato, água, armadilhas e estandarte
@@ -2088,6 +2189,13 @@ class CenaCombate extends Phaser.Scene {
     const t = this.add.text(sprite.x, sprite.y + dy, conteudo, {
       fontFamily: '"Jersey 15", system-ui, sans-serif', fontSize: Math.round(tamanho * 1.22) + 'px', color: cor, stroke: '#111', strokeThickness: 4,
     }).setOrigin(0.5).setDepth(70000).setResolution(2);
+    // o texto novo sobe para cima dos que ainda estão na tela, inclusive os do boneco ao lado
+    const letras = (this.letras = (this.letras || []).filter((o) => o.scene && o.alpha > 0.3));
+    for (const o of letras.sort((a, b) => b.y - a.y)) {
+      const alto = (o.height + t.height) * 0.36; // a caixa do texto tem folga em cima e embaixo
+      if (Math.abs(o.y - t.y) < alto && Math.abs(o.x - t.x) < (o.width + t.width) / 2 - 4) t.y = o.y - alto;
+    }
+    letras.push(t);
     this.tweens.add({ targets: t, y: t.y - 30, alpha: 0, duration: 1000, onComplete: () => t.destroy() });
   }
 
@@ -2114,6 +2222,8 @@ class CenaCombate extends Phaser.Scene {
     this.relogio = null;
     this.limparRealces();
     this.atualizarUi();
+    await this.assentado(...Object.keys(this.soltos));
+    if (!this.sprites?.jogador?.scene) return true;
     const vitoria = e.fim === 'vitoria';
     if (vitoria) {
       for (const mid of this.monstrosIds) {
@@ -2121,9 +2231,9 @@ class CenaCombate extends Phaser.Scene {
         if (sp && sp.alpha > 0.05) this.tweens.add({ targets: sp, alpha: 0, scaleY: 0.2, duration: 400 });
       }
       // A gravação corre junto com a animação, antes do clique em Continuar.
-    } else await this.tween({ targets: this.sprites.jogador, alpha: 0.2, angle: 80, duration: 500 });
+    } else await this.tween({ targets: this.sprites.jogador, alpha: 0.2, angle: 80, duration: 400 });
     if (!this.ui) return true;
-    let gravacao=vitoria?await SERVIDOR.finalizarLuta(this.dados.mundo,this.jogadas):null;
+    let gravacao=vitoria?await (this.premio||SERVIDOR.finalizarLuta(this.dados.mundo,this.jogadas)):null;
     while(this.ui && gravacao?.tentar && !SERVIDOR.perdeuPosse && await this.perguntarGravar()) gravacao=await SERVIDOR.finalizarLuta(this.dados.mundo,this.jogadas);
     if(!this.ui) return true;
     if(vitoria && (!gravacao || gravacao.erro)) {
@@ -2158,9 +2268,10 @@ class CenaCombate extends Phaser.Scene {
       ${perdidos ? `<p><b>Mochila cheia:</b> ${perdidos === 1 ? 'uma peça caiu e ficou' : perdidos + ' peças caíram e ficaram'} para trás.</p>` : ''}
       <button>Continuar</button>`;
     this.ui.appendChild(painel);
+    this.fimEm = performance.now();
     const btn = painel.querySelector('button');
     btn.addEventListener('click', () => {
-      if (btn.disabled) return;
+      if (btn.disabled || performance.now() - this.fimEm < 350) return; // toque que era do último golpe
       btn.disabled = true;
       btn.textContent = 'Salvando...';
       this.dados.aoTerminar({ fim: e.fim, gravacao, xp, drops, jogadas: this.jogadas });

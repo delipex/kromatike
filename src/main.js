@@ -1625,6 +1625,7 @@ class CenaMundo extends Phaser.Scene {
     try {
       const batalha={monstro:m.indice,monstros:grupo.map(x=>x.indice),tipos:grupo.map(x=>x.tipo),centro,zona:this.zona,sementeDungeon:this.sementeDungeon||0,faixaTier:this.faixaDungeon||0,mapaV:DUNGEON_V};
       if (this.salvandoBarra) await this.salvandoBarra; // trocou as skills agora há pouco: a luta já começa com elas
+      setTimeout(() => { if (this.sys?.isActive()) EFEITOS.texturas(this); }, 40); // o pedido já saiu: usa a espera para desenhar os efeitos da primeira luta
       r=conviteParty||partyTam>1 ? await SOCIAL.reunir(this,batalha,conviteParty) : await SERVIDOR.acao(this,'iniciarCombate',batalha);
       if(r.resposta?.sessao){
         salaId=r.resposta.sessao.sala;

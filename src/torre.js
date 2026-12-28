@@ -139,7 +139,8 @@ const TORRE_PRISMA = (() => {
         : `<h2>Fim da subida</h2><p>Você caiu no andar ${andar}.<br>${t.recorde ? `Seu recorde da semana: andar ${t.recorde}.` : 'Vença o andar 1 para entrar no ranking.'}</p><button type="button" data-parar>Continuar</button>`;
     }
     cb.ui.appendChild(el);
-    const sair = (b, seguir) => { el.querySelectorAll('button').forEach((q) => { q.disabled = true; }); b.classList.add('escolhida'); cb.dados.aoTerminar({ fim: cb.estado.fim, gravacao, seguir, jogadas: cb.jogadas }); };
+    const nasceu = performance.now();
+    const sair = (b, seguir) => { if (performance.now() - nasceu < 350) return; /* toque que era do último golpe */ el.querySelectorAll('button').forEach((q) => { q.disabled = true; }); b.classList.add('escolhida'); cb.dados.aoTerminar({ fim: cb.estado.fim, gravacao, seguir, jogadas: cb.jogadas }); };
     el.querySelectorAll('[data-bencao]').forEach((b) => b.onclick = () => sair(b, b.dataset.bencao));
     const bp = el.querySelector('[data-parar]'); bp.onclick = () => sair(bp, null);
   }
