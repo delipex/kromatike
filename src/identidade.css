@@ -102,24 +102,13 @@
 }
 
 #ui-combate .topo .centro{margin-inline:auto}
-.barra-ordem-party{width:max-content;max-width:min(92vw,calc(100vw - 560px));background:#171326ed;box-sizing:border-box}
-.barra-ordem-party .ord-chip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
-@media(max-width:880px){
- .barra-ordem-party{max-width:96vw;flex-wrap:nowrap;padding:4px;gap:3px;font-size:10px}
- .barra-ordem-party .ord-lbl,.barra-ordem-party .ord-sep{display:none}
- .barra-ordem-party .ord-chip{padding:3px 4px;min-width:0}
-}
 
 @media(max-width:880px){
- #ui-combate .barra-ordem-party:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);width:105px;gap:1px;padding:3px;text-align:center}
  #ui-combate .topo .lado{min-width:0;flex:1 1 0}
  #ui-combate .topo .centro{max-width:34vw;flex:0 0 34vw}
  #ui-combate .topo .centro strong{font-size:17px;text-overflow:ellipsis;max-width:100%;overflow:hidden;white-space:nowrap}
  #ui-combate .topo .centro-meta{flex-wrap:wrap;gap:2px}
  #ui-combate .topo .lado .barra{max-width:100%}
-}
-@media(max-height:490px) and (max-width:880px){
- #ui-combate .barra-ordem-party:not([hidden]){display:flex;width:auto;max-width:44vw}
 }
 
 /* Cristais e contratos */

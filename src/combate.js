@@ -566,7 +566,8 @@ class CenaCombate extends Phaser.Scene {
     const e = this.estado, d = DPR();
     // celular deitado: só o meio do topo tira espaço da arena (os cantos ficam ao lado dela)
     const deitado = window.innerHeight <= 500 && window.innerWidth > window.innerHeight;
-    const topo = (this.ui?.querySelector(deitado ? '.centro' : '.topo')?.offsetHeight || 60) * d;
+    // em grupo, a faixa da ordem empurra o topo para baixo: conta até onde ele termina
+    const topo = (deitado ? this.ui?.querySelector('.centro')?.offsetHeight || 60 : this.ui?.querySelector('.topo')?.getBoundingClientRect().bottom || 60) * d;
     const base = (this.ui?.querySelector('.base')?.offsetHeight || 150) * d;
     this.livre = { w: this.scale.width, h: Math.max(100, this.scale.height - topo - base) };
     const porLargura = this.livre.w / (6 * TILE_W), porAltura = this.livre.h / (7 * LINHA_H + 80);
@@ -721,6 +722,7 @@ class CenaCombate extends Phaser.Scene {
       return `<button class="hab compacta" style="--c:${cor}" data-hab="${id}" title="${h.nome}: ${h.desc} (${alcTxt || alc})" aria-label="${h.nome}">${icone}<kbd>${i + 1}</kbd><span class="custo">${h.custo}</span><span class="rec" data-info></span></button>`;
     }).join('');
     ui.innerHTML = `
+      <div class="barra-ordem-party" data-ordem-party hidden></div>
       <div class="topo">
         <div class="lado">
           <span class="nome" data-n="jogador"></span>
@@ -753,7 +755,6 @@ class CenaCombate extends Phaser.Scene {
           <div class="ficha-monstro moldura" data-ficha-m hidden></div>
         </div>
       </div>
-      <div class="barra-ordem-party" data-ordem-party hidden></div>
       <div class="aviso-mortal" data-mortal role="status" hidden></div>
       <div class="log-combate moldura" data-log-painel hidden>
         <div class="log-topo"><b>Registro &amp; Dados</b><button type="button" data-log-fechar>×</button></div>
@@ -1197,21 +1198,23 @@ class CenaCombate extends Phaser.Scene {
   atualizarOrdemTurnosUi() {
     const box = this.ui?.querySelector('[data-ordem-party]');
     if (!box) return;
-    if (!this.aliados || this.aliados.size === 0) { box.hidden = true; return; }
-    box.hidden = false;
+    const estreou = box.hidden && this.aliados?.size > 0;
+    box.hidden = !this.aliados?.size;
+    this.ui.classList.toggle('em-grupo', !box.hidden);
+    if (box.hidden) return;
     const ord = this.ordemTurnosParty();
     const meuId = this.meuIdCombate();
     const ativo = this.estado?.vez === 'monstro' ? 'monstros' : (this.turnoAtivoId || ord[0]);
-    const topo=this.ui.querySelector('.topo');
-    const alvoBarra=topo.querySelector('.centro');
-    if(alvoBarra)box.style.top=Math.ceil(alvoBarra.getBoundingClientRect().bottom-this.ui.getBoundingClientRect().top+6)+'px';
+    box.style.setProperty('--sob-ficha', Math.ceil(this.ui.querySelector('.topo .lado').getBoundingClientRect().bottom + 5) + 'px'); // deitado, ela fica embaixo da ficha
     const chips = ord.map((id, idx) => {
       const eu = id === meuId;
-      const nome = eu ? (this.estado?.atores?.jogador?.nome || 'Você') : (this.aliados.get(id)?.nomeTxt || 'Aliado');
-      return `<span class="ord-chip ${ativo === id ? 'ativo' : ''} ${eu ? 'eu' : ''}">${idx + 1}. ${nome}${eu ? ' (Você)' : ''}</span>`;
+      const nome = eu ? 'Você' : (this.aliados.get(id)?.nomeTxt || 'Aliado');
+      const ator = eu ? this.estado?.atores?.jogador : Object.values(this.estado?.atores || {}).find((a) => a.uid === id);
+      return `<span class="ord-chip ${ativo === id ? 'ativo' : ''} ${eu ? 'eu' : ''} ${ator && ator.vida <= 0 ? 'caiu' : ''}"><b>${idx + 1}</b>${nome}</span>`;
     });
-    chips.push(`<span class="ord-chip mons ${ativo === 'monstros' ? 'ativo' : ''}">☠ Monstros</span>`);
-    box.innerHTML = `<span class="ord-lbl">Ordem (${ord.length}/4):</span>${chips.join('<span class="ord-sep">→</span>')}`;
+    chips.push(`<span class="ord-chip mons ${ativo === 'monstros' ? 'ativo' : ''}">☠<span> Monstros</span></span>`);
+    box.innerHTML = chips.join('');
+    if (estreou && this.livre) this.enquadrar(); // a faixa entrou: a arena se ajusta ao espaço que sobrou
   }
   aguardarTurnoAliado(alvoId) {
     if (!this.sys || !this.sys.isActive() || this.estado.fim) return;
