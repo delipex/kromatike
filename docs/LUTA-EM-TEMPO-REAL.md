@@ -1,12 +1,16 @@
 # Luta em tempo real — como funciona e como voltar atrás
 
+**Hoje: publicada e desligada (b152).** Todos lutam em turnos. Quem abre o jogo com `?tempo-real` no fim do endereço luta ao vivo; em grupo, cada um precisa abrir assim.
+
 ## Voltar para os turnos
 
 As duas lutas moram no jogo ao mesmo tempo. A de turnos não foi apagada nem mudada.
 
 | Quero | Faço |
 |---|---|
-| Ver só no meu navegador como era | Abro o jogo com `?turnos` no fim do endereço |
+| Testar a luta ao vivo só no meu aparelho | Abro o jogo com `?tempo-real` no fim do endereço |
+| Ligar para todos | Em `src/tempo-real.js`, no topo: `const LUTA_EM_TEMPO_REAL = true;`, subo a versão e publico só o site |
+| Ver os turnos só no meu aparelho, com ela ligada | Abro o jogo com `?turnos` no fim do endereço |
 | Voltar para todos | Em `src/tempo-real.js`, no topo: `const LUTA_EM_TEMPO_REAL = false;`, subo a versão e publico só o site |
 | Jogar fora o trabalho inteiro | O jogo de antes está guardado na marca `turnos-b151` e no ramo `melhorias` |
 
@@ -53,4 +57,4 @@ O aparelho conta ao servidor como a luta terminou para ele. Se não bater com a 
 
 - `node tools/testar-luta.cjs 200`: robôs em grupo que fecham a página, somem, saem, trocam de luta, dormem e tocam sem parar, com internet ruim. Tem de terminar em "Tudo certo". Com `calmo` no fim, todos jogam direito, para medir o gasto.
 - `node docs/prototipo/vivo.js` é o jogador simulado, usado para medir o equilíbrio.
-- `node supabase/montar-funcao.js` e depois, com `ATRASO=1` e `LUTA="solaria,14,76,22"`, `node tools/simular-online.cjs`: quatro contas prontas ao lado de um chefe em `http://localhost:8090/quatro`.
+- `node supabase/montar-funcao.js` e depois, com `ATRASO=1` e `LUTA="solaria,14,76,22"`, `node tools/simular-online.cjs`: quatro contas prontas ao lado de um chefe em `http://localhost:8090/quatro?tempo-real`.

@@ -7,7 +7,7 @@
  */
 // KROMATIKE — a luta em tempo real vista no próprio mapa. Quem decide tudo é src/tempo-real.js; aqui só se mostra e se passa adiante o que a pessoa mandou.
 // Os desenhos de golpe, texto e chão são os mesmos da luta em turnos (src/combate.js): esta classe pega emprestado tudo de lá e troca só o que muda.
-// Volta para os turnos: em src/tempo-real.js, mude LUTA_EM_TEMPO_REAL para false. O endereço com ?turnos ou ?tempo-real troca só naquele aparelho, para comparar.
+// Liga e desliga para todos em src/tempo-real.js, LUTA_EM_TEMPO_REAL. O endereço com ?turnos ou ?tempo-real troca só naquele aparelho, para comparar.
 
 const LUTA_VIVA = {
   get ligada() {

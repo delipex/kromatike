@@ -11,7 +11,7 @@
 // O tempo anda em passos de TICK milissegundos e todo sorteio sai da semente: com as mesmas jogadas nos mesmos instantes, o resultado é o mesmo.
 
 // O INTERRUPTOR. true: as lutas do mapa são em tempo real. false: volta tudo para a luta em turnos, sem mexer em mais nada (ver docs/LUTA-EM-TEMPO-REAL.md).
-const LUTA_EM_TEMPO_REAL = true;
+const LUTA_EM_TEMPO_REAL = false;
 
 const TEMPO = (() => {
   const M = REGRAS.motor, { MONSTROS, HABILIDADES } = REGRAS;

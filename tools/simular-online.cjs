@@ -106,7 +106,7 @@ http.createServer(async(req,res)=>{
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'});res.write(':\n\n');
       const o={uid:'u'+(u.searchParams.get('u')||'1'),res};ouvintes.add(o);req.on('close',()=>ouvintes.delete(o));return;
     }
-    if(u.pathname==='/quatro')return manda(200,TIPOS['.html'],'<body style="margin:0;display:grid;grid-template:1fr 1fr/1fr 1fr;height:100vh">'+[1,2,3,4].map(n=>'<iframe style="border:0;width:100%;height:100%" src="/?u='+n+'"></iframe>').join(''));
+    if(u.pathname==='/quatro')return manda(200,TIPOS['.html'],'<body style="margin:0;display:grid;grid-template:1fr 1fr/1fr 1fr;height:100vh">'+[1,2,3,4].map(n=>'<iframe style="border:0;width:100%;height:100%" src="/?u='+n+(u.search?'&'+u.search.slice(1):'')+'"></iframe>').join(''));
     if(u.pathname==='/__navegador.js')return manda(200,TIPOS['.js'],NAVEGADOR);
     if(u.pathname==='/config.js')return manda(200,TIPOS['.js'],fs.readFileSync(path.join(RAIZ,'config.js'),'utf8').replace(/SUPABASE_URL\s*:\s*(['"]).*?\1/,`SUPABASE_URL:'http://localhost:${PORTA}'`).replace(/SUPABASE_KEY\s*:\s*(['"]).*?\1/,"SUPABASE_KEY:'simulado'"));
     const arq=path.join(RAIZ,decodeURIComponent(u.pathname==='/'?'/index.html':u.pathname));
