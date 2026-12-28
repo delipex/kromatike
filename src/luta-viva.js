@@ -139,6 +139,21 @@ class LutaViva {
   gmDe(id) { return this.grupo[this.monstrosIds.indexOf(id)]; }
 
   // ---------- cada quadro ----------
+  // Um erro no meio da luta não pode congelar o jogo: a luta do grupo é refeita do começo e segue. Se insistir, sai dela.
+  // O primeiro erro vai junto com o fim da luta, e o servidor anota.
+  quadro() {
+    try { this.passo(); if (this.falhas) this.falhas = Math.max(0, this.falhas - 0.05); }
+    catch (err) {
+      console.error('Luta: um quadro falhou.', err);
+      this.erro ||= String(err?.stack || err).slice(0, 400);
+      this.falhas = (this.falhas || 0) + 1;
+      if (this.sala) { this.sala.erro = this.erro; this.sala.sujo = true; }
+      if (this.falhas < 10 || this.acabou) return;
+      this.acabou = true;
+      if (this.sala) this.sala.fim ||= { fim: 'abandono', resultado: { fim: 'abandono' } }; else this.estado.fim ||= 'fuga';
+      this.mundo.terminarLutaViva(this).catch((e) => { console.error('Luta: não consegui fechar.', e); this.mundo.largarLutaViva(this); });
+    }
+  }
   passo() {
     if (this.fechada) return;
     const e = this.estado, tempo = this.time.now;
@@ -793,9 +808,16 @@ Object.assign(CenaMundo.prototype, {
     else this.luta.mensagem(`${REGRAS.MONSTROS[grupo[0].tipo].nome} viu você. Toque nele para lutar ou saia de perto.`);
     return this.luta;
   },
+  // último recurso: tira a luta da tela e devolve o controle do personagem
+  largarLutaViva(luta) {
+    try { luta.fechar(); } catch (_) { luta.fechada = true; }
+    luta.ui?.remove();
+    this.luta = null; this.emCombate = this.finalizandoCombate = this.andando = false; this.fila = [];
+    this.jogador?.setAngle(0).setAlpha(1);
+  },
   async terminarLutaViva(luta) {
     const sala = luta.sala, fim = sala ? sala.fim.resultado.fim : luta.estado.fim, lista = luta.grupo, daqui = this.monstros, espera = (ms) => new Promise((ok) => this.time.delayedCall(ms, ok));
-    luta.jogadas.push({ t: luta.estado.t / TEMPO.TICK, a: 'z' });
+    luta.jogadas.push({ t: luta.estado.t / TEMPO.TICK, a: 'z', viu: { r: TEMPO.resumo(luta.estado), ...(luta.erro ? { erro: luta.erro } : {}) } });
     luta.atualizarUi();
     this.finalizandoCombate = true;
     this.alvoCombate = null;

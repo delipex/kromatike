@@ -60,7 +60,10 @@ const ACOES = (() => {
     const teto = Math.ceil((agora - c.inicio + 3000) / TEMPO.TICK); // ninguém luta mais tempo do que passou no relógio
     const estado = TEMPO.refazer({ mapa, personagem: p, tipos, semente: c.semente, vidaInicio: c.vidaInicio, partyTam, ...comeco },
       jogadas.slice(0, JOGADAS_VIVO).filter((q) => q && q.a !== 'c').map((q) => ({ ...q, t: Math.min(Number(q.t) || 0, teto) })));
-    return { estado, rnd: TEMPO.sorteio(estado) };
+    // o aparelho conta como viu a luta terminar: se não bater com esta conta, o servidor anota (anotarFalhaPX)
+    const viu = jogadas[jogadas.length - 1]?.viu, deu = TEMPO.resumo(estado);
+    const diferente = viu && (viu.erro || !TEMPO.igual(viu.r, deu)) && JSON.stringify(viu).length < 2000 ? { viu, deu, luta: c, teto, jogadas, ficha: JSON.stringify(p) } : null;
+    return { estado, rnd: TEMPO.sorteio(estado), diferente };
   }
 
   // dados de uma região: no servidor vêm de ctx.zonas; para dungeons aleatorizadas/faixas usa sementeRun e faixaTier
@@ -387,10 +390,10 @@ const ACOES = (() => {
         // a resposta se perdeu no caminho e o jogo mandou de novo: devolve o mesmo resultado, sem premiar duas vezes
         if (dados.semente != null && feita?.semente === dados.semente) return { resposta: feita.resposta };
         if (!c || (dados.semente != null && c.semente !== dados.semente)) return { erro: 'Nenhuma luta em andamento.' };
-        const fechar = (resposta) => { if (!ctx.resultadoParty) est.ultima_luta = { semente: c.semente, resposta }; return { resposta }; };
+        const fechar = (resposta) => { if (!ctx.resultadoParty) est.ultima_luta = { semente: c.semente, resposta }; return diferente ? { resposta, diferente } : { resposta }; };
         delete est.combate;
         const jogadas = Array.isArray(dados.jogadas) ? dados.jogadas : [];
-        const { estado, rnd } = ctx.resultadoParty || refazerLuta(p, c, jogadas, c.torre ? null : daZona(ctx, c.zona, c.sementeRun || 0, c.faixaTier || 0).mapa, ctx.agora);
+        const { estado, rnd, diferente } = ctx.resultadoParty || refazerLuta(p, c, jogadas, c.torre ? null : daZona(ctx, c.zona, c.sementeRun || 0, c.faixaTier || 0).mapa, ctx.agora);
         if (c.torre) {
           const r = REGRAS.fimDoAndar(p, c.torre, estado, ctx.agora);
           if (r.torre?.recorde === true) r.pinceladas = REGRAS.pincelar(p, REGRAS.REINO.VALE.andar, ctx.agora);

@@ -18,8 +18,9 @@ if(process.env.LUTA){
 const contem=(a,b)=>Array.isArray(b)?Array.isArray(a)&&b.every(v=>a.some(w=>contem(w,v))):b&&typeof b==='object'?!!a&&Object.entries(b).every(([k,v])=>contem(a[k],v)):a===b;
 function consulta({tabela,op='select',filtros=[],dados,limite}){
   const t=T[tabela]||(T[tabela]=[]);
-  let l=t.filter(x=>filtros.every(([o,k,v])=>o==='eq'?x[k]===v:o==='gt'?x[k]&&x[k]>v:o==='in'?v.includes(x[k]):o==='cs'?contem(x[k],v):true));
+  let l=t.filter(x=>filtros.every(([o,k,v])=>o==='eq'?x[k]===v:o==='gt'?x[k]&&x[k]>v:o==='lt'?x[k]&&x[k]<v:o==='in'?v.includes(x[k]):o==='cs'?contem(x[k],v):true));
   if(op==='upsert'){const v=t.find(x=>x.semana===dados.semana&&x.personagem===dados.personagem);if(v)Object.assign(v,dados);else t.push({...dados});}
+  if(op==='insert'&&tabela==='prizmax_salas'){if(t.some(x=>x.id===dados.id))return {error:{message:'duplicado'}};t.push({versao:1,...structuredClone(dados)});return [];}
   if(op==='insert'){const x=novo(dados);t.push(x);l=[x];}
   if(op==='update')l.forEach(x=>{if(['inventario','equipados','estado_servidor','nivel','xp','matizes','pontos_livres','profissoes'].some(k=>k in dados))x.revisao_px++;Object.assign(x,structuredClone(dados));});
   if(op==='delete')T[tabela]=t.filter(x=>!l.includes(x));
@@ -36,8 +37,8 @@ function pxSalvar({sala,versao_atual,conteudo,fichas}){
 }
 // o mesmo jeito de consultar do Supabase; "rodar" decide se é direto (servidor) ou pela rede (navegador)
 const CLIENTE=`(rodar)=>(tabela)=>{const c={tabela,filtros:[]};const um=(f)=>rodar(c).then(l=>({data:l[0]??null,error:!l[0]&&f?{message:'nada'}:null}));
- const q={select:()=>q,order:()=>q,or:()=>q,neq:()=>q,ilike:()=>q,is:()=>q,not:()=>q,gte:()=>q,limit:(x)=>(c.limite=x,q),eq:(k,v)=>(c.filtros.push(['eq',k,v]),q),gt:(k,v)=>(c.filtros.push(['gt',k,v]),q),contains:(k,v)=>(c.filtros.push(['cs',k,v]),q),in:(k,v)=>(c.filtros.push(['in',k,v]),q),
- update:(d)=>(c.op='update',c.dados=d,q),insert:(d)=>(c.op='insert',c.dados=d,q),upsert:(d)=>(c.op='upsert',c.dados=d,q),delete:()=>(c.op='delete',q),single:()=>um(1),maybeSingle:()=>um(0),then:(ok,ru)=>rodar(c).then(l=>ok({data:l,error:null}),ru)};return q}`;
+ const q={select:()=>q,order:()=>q,or:()=>q,neq:()=>q,ilike:()=>q,is:()=>q,not:()=>q,gte:()=>q,limit:(x)=>(c.limite=x,q),eq:(k,v)=>(c.filtros.push(['eq',k,v]),q),gt:(k,v)=>(c.filtros.push(['gt',k,v]),q),lt:(k,v)=>(c.filtros.push(['lt',k,v]),q),contains:(k,v)=>(c.filtros.push(['cs',k,v]),q),in:(k,v)=>(c.filtros.push(['in',k,v]),q),
+ update:(d)=>(c.op='update',c.dados=d,q),insert:(d)=>(c.op='insert',c.dados=d,q),upsert:(d)=>(c.op='upsert',c.dados=d,q),delete:()=>(c.op='delete',q),single:()=>um(1),maybeSingle:()=>um(0),then:(ok,ru)=>rodar(c).then(l=>ok(l.error?{data:null,error:l.error}:{data:l,error:null}),ru)};return q}`;
 // o que o banco deixa o navegador ler (supabase/etapa13.sql)
 const PUBLICO=['id','nome','classe','nivel','xp','x','y','zona','slot','aparencia','matizes','profissoes','visto_em'];
 const publico=x=>Object.fromEntries(PUBLICO.map(k=>[k,x[k]]));

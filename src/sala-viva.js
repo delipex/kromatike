@@ -11,7 +11,7 @@
 class SalaViva {
   // o: { resposta: o que o servidor devolveu ao abrir ou entrar, ida: ms que a resposta levou, uid, mapa, pedir(dados) → resposta ou { erro } }
   constructor({ resposta: r, ida = 200, uid, mapa, pedir, relogio = () => performance.now() }) {
-    Object.assign(this, { id: r.sala, uid, pedir, relogio, casas: TEMPO.grade(mapa), e0: r.e0, t0: r.t0, membros: r.membros });
+    Object.assign(this, { id: r.sala, uid, pedir, relogio, casas: TEMPO.grade(mapa), e0: r.e0, t0: r.t0, membros: r.membros, quem: r.quem });
     this.certas = []; this.longe = new Map(); this.n = 0; // ordens que o servidor já carimbou, sem buraco no meio
     this.minhas = []; this.i = r.i || 0; // as minhas que ele ainda não confirmou
     this.vistos = []; this.zero = this.alvoZero = null; this.ida = Infinity;
@@ -48,6 +48,7 @@ class SalaViva {
     const L = this.certas.filter((q) => !q.firme && q.t * TEMPO.TICK <= ate).sort(TEMPO.emOrdem);
     TEMPO.rodar(this.firme, L, ate);
     for (const q of L) q.firme = true;
+    if (L.some((q) => !q.feita)) this.sujo = true; // o aparelho dormiu: estas ainda não passaram pela tela, então a luta da tela recomeça daqui
   }
   // Devolve o que mostrar: [{ t, de, evs }], com o meu herói sempre chamado de "jogador"
   avancar(agora) {
@@ -119,6 +120,7 @@ class SalaViva {
     while (this.longe.has(this.n + 1)) {
       const q = this.longe.get(++this.n);
       this.longe.delete(this.n);
+      q.u = this.quem[q.u]; // vem só o lugar dele na lista de convidados
       const k = q.u === this.uid && q.i ? this.minhas.findIndex((o) => o.i === q.i) : -1;
       if (k >= 0) {
         const [o] = this.minhas.splice(k, 1);
@@ -152,7 +154,10 @@ class SalaViva {
   }
   async falar(op) {
     this.ocupado = true;
-    const saiu = this.enviouEm = this.relogio(), d = { op, sala: this.id, desde: this.n };
+    const saiu = this.enviouEm = this.relogio(), d = { op, sala: this.id, desde: this.n, m: Object.keys(this.membros).length };
+    // conta como a luta terminou aqui: se não bater com a conta do servidor, ele anota para a gente achar a causa
+    if (this.e.fim && !this.minhas.length) d.viu = { n: this.n, r: TEMPO.resumo(this.e) };
+    if (this.erro) (d.viu ||= {}).erro = this.erro;
     if (op === 'jogar') d.jogadas = this.minhas.slice(0, 60).map(({ u, feita, enviada, ...q }) => q);
     const levadas = op === 'jogar' ? this.minhas.slice(0, 60) : [];
     for (const q of levadas) q.enviada = saiu;

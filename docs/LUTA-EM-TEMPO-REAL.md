@@ -40,9 +40,17 @@ As duas lutas moram no jogo ao mesmo tempo. A de turnos não foi apagada nem mud
 - `src/acoes.js`: `iniciarCombate` com `vivo: true` e `refazerAoVivo`. O servidor refaz a luta inteira antes de dar o prêmio.
 - `supabase/funcao-entrada.js`, ação `lutaViva`: guarda o começo e a lista de ordens na mesma tabela de salas, e avisa os outros pelo mesmo canal da luta em grupo de antes.
 
-Pedidos ao servidor: 2 por luta sozinho; em grupo de 4, por volta de 140 a 165 por minuto de luta, somando os quatro.
+- A linha da luta, lida a cada toque, fica pequena. O começo, a ficha de quem entrou e as ordens antigas vão para linhas à parte ("peças", tipo `peca`), que só quem entra e o fim da luta leem. Somem sozinhas em uma hora.
+- Dois do grupo que encostam no mesmo monstro no mesmo instante caem na mesma luta (linha do tipo `trava`, que dura o tempo de abrir).
+
+Gasto: sozinho, 2 pedidos por luta. Em grupo de 4, por minuto e somando os quatro: cerca de 165 pedidos, 700 mensagens ao vivo e 1,2 MB de dados.
+
+## Quando o aparelho e o servidor não concordam
+
+O aparelho conta ao servidor como a luta terminou para ele. Se não bater com a conta do servidor, ou se a tela deu erro no meio, a luta inteira fica guardada por uma semana na tabela de salas, com o tipo `falha` (no máximo 30). Vale o resultado do servidor. Para ver: `select id, dados from prizmax_salas where dados->>'tipo' = 'falha'`.
 
 ## Testar neste computador
 
+- `node tools/testar-luta.cjs 200`: robôs em grupo que fecham a página, somem, saem, trocam de luta, dormem e tocam sem parar, com internet ruim. Tem de terminar em "Tudo certo". Com `calmo` no fim, todos jogam direito, para medir o gasto.
 - `node docs/prototipo/vivo.js` é o jogador simulado, usado para medir o equilíbrio.
 - `node supabase/montar-funcao.js` e depois, com `ATRASO=1` e `LUTA="solaria,14,76,22"`, `node tools/simular-online.cjs`: quatro contas prontas ao lado de um chefe em `http://localhost:8090/quatro`.

@@ -175,6 +175,10 @@ const TEMPO = (() => {
   }
   const emOrdem = (a, b) => a.t - b.t || (a.n || 1e9) - (b.n || 1e9) || (a.i || 0) - (b.i || 0);
 
+  // Como a luta estava: serve para saber se o aparelho e o servidor viram a mesma coisa
+  const resumo = (e) => ({ fim: e.fim || null, t: e.t, v: Object.fromEntries(Object.values(e.atores).map((a) => [a.uid || a.id, a.vida])) });
+  const igual = (a, b) => !!a && !!b && a.fim === b.fim && a.t === b.t && !!a.v && Object.keys(b.v).every((k) => a.v[k] === b.v[k]);
+
   // ---------- quem está na luta ----------
   // Em grupo cada herói tem uid. As regras chamam de "jogador" quem está agindo; aqui ele troca de lugar só durante a ação.
   const herois = (e) => Object.values(e.atores).filter((a) => a.lado === 'jogador').sort((a, b) => ((a.uid || a.id) < (b.uid || b.id) ? -1 : 1));
@@ -683,5 +687,5 @@ const TEMPO = (() => {
     return e;
   }
 
-  return { TICK, R, AJ, BASICO, criar, avancar, entrada, refazer, rota, pega, sorteio, herois, deQuem, porNaVez, armarHeroi, lugar, limiteDe, grade, guardar, abrir, convidado, rodar, emOrdem };
+  return { TICK, R, AJ, BASICO, criar, avancar, entrada, refazer, rota, pega, sorteio, herois, deQuem, porNaVez, armarHeroi, lugar, limiteDe, grade, guardar, abrir, convidado, rodar, emOrdem, resumo, igual };
 })();

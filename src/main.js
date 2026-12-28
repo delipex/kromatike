@@ -1068,7 +1068,7 @@ class CenaMundo extends Phaser.Scene {
   // Árvores na frente do personagem ficam transparentes para ele não sumir.
   update(tempo, dt) {
     if (!this.jogador) return;
-    if (this.luta) this.luta.passo(); else this.vigiarLutas(); // luta em tempo real (src/luta-viva.js)
+    if (this.luta) this.luta.quadro(); else this.vigiarLutas(); // luta em tempo real (src/luta-viva.js)
     COSMETICO.seguir(this.jogador, tempo, dt);
     this.clarearChefao();
     if (this.espadaAlvo && this.espadaAlvo.scene) {
