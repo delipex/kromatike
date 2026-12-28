@@ -1068,6 +1068,7 @@ class CenaMundo extends Phaser.Scene {
   // Árvores na frente do personagem ficam transparentes para ele não sumir.
   update(tempo, dt) {
     if (!this.jogador) return;
+    if (this.luta) this.luta.passo(); else this.vigiarLutas(); // luta em tempo real (src/luta-viva.js)
     COSMETICO.seguir(this.jogador, tempo, dt);
     this.clarearChefao();
     if (this.espadaAlvo && this.espadaAlvo.scene) {
@@ -1400,14 +1401,14 @@ class CenaMundo extends Phaser.Scene {
       const multAura = info.mundial ? 4.6 : info.raid ? Math.min(2.4, escM) : Math.min(1.35, escM);
       aura = this.add.ellipse(p.x, p.y + 4, (info.raid ? 50 : info.chefe ? 42 : 35) * multAura, (info.raid ? 22 : info.chefe ? 19 : 16) * multAura, corAura, info.raid ? 0.30 : 0.22)
         .setStrokeStyle(info.raid ? 2.6 : 1.7, bordaAura, 0.9).setDepth(prof(x, y) - 0.1);
-      this.tweens.add({ targets: aura, scaleX: 1.08, scaleY: 1.08, alpha: 0.45, duration: 900, yoyo: true, repeat: -1 });
+      aura.vivoTw = this.tweens.add({ targets: aura, scaleX: 1.08, scaleY: 1.08, alpha: 0.45, duration: 900, yoyo: true, repeat: -1 });
     }
     const sprite = this.add.image(p.x, p.y + 4, texturaDeCriatura(this,tipo)).setOrigin(origemMonstro(tipo).ox, origemMonstro(tipo).oy).setDepth(prof(x, y) + 0.3)
       .setScale(escM);
     virarMonstro(sprite, Math.random() < 0.5);
     if (tintaMonstro(tipo)) sprite.setTint(tintaMonstro(tipo));
     const escala = sprite.scaleY;
-    if (!info.mundial) this.tweens.add({ targets: sprite, scaleY: escala * 0.94, duration: 700, yoyo: true, repeat: -1, delay: Math.random() * 700 });
+    if (!info.mundial) sprite.vivoTw = this.tweens.add({ targets: sprite, scaleY: escala * 0.94, duration: 700, yoyo: true, repeat: -1, delay: Math.random() * 700 });
     const rotuloTxt = ICONES.tela(info.mundial ? `⚔ CHEFÃO · ${info.nome} · Nv ${info.nivel}` : info.raid ? `⚔ RAID 3+ · ${info.nome} · Nv ${info.nivel}` : info.chefe ? `☠ ${info.nome} · Nv ${info.nivel}` : info.minichefe ? `★ ${info.nome} · Nv ${info.nivel}` : `${info.nome} · Nv ${info.nivel}`);
     const corRotulo = info.chefe ? '#ffd166' : info.minichefe ? '#9fd8ff' : info.nivel > this.personagem.nivel + 2 ? '#ff9a9a' : '#d0d0d6';
     const rotulo = this.add.text(p.x, p.y - alturaMonstro(tipo) - 4, rotuloTxt, {
@@ -1427,11 +1428,12 @@ class CenaMundo extends Phaser.Scene {
   }
 
   passearMonstros() {
-    if (this.emCombate || this.iniciandoCombate || this.finalizandoCombate || this.atravessando) return;
+    const naLuta = this.luta?.grupo; // na luta em tempo real o mapa continua vivo: os outros monstros seguem passeando
+    if ((this.emCombate && !naLuta) || (this.iniciandoCombate && !this.chamandoLuta) || (this.finalizandoCombate && !this.lutaVivaVale(this.monstros[0])) || this.atravessando) return;
     const ehDungeon = !!(ZONAS[this.zona] && ZONAS[this.zona].dungeon);
-    const podeAggro = ehDungeon && this.time.now >= (this.imuneAggroAte || 0);
+    const podeAggro = ehDungeon && this.time.now >= (this.imuneAggroAte || 0) && !this.lutaVivaVale(this.monstros[0]);
     for (const m of this.monstros) {
-      if (!m.vivo || m === this.chefao) continue;
+      if (!m.vivo || m === this.chefao || m === this.chamandoLuta || naLuta?.includes(m)) continue;
       // Nas dungeons, monstros são agressivos (exceto durante a graça de 6s pós-combate!)
       if (podeAggro && !(m.recusadoAte > this.time.now)) {
         const dJog = hexDist(m.pos, this.pos);
@@ -1548,6 +1550,7 @@ class CenaMundo extends Phaser.Scene {
 
   // Clicou num monstro: anda até o lado dele e a luta começa.
   atacarMonstro(m) {
+    if (this.chamandoLuta) { this.alvoCombate = m; return; }
     if (this.emCombate || this.iniciandoCombate || this.atravessando || !m || !m.vivo) return;
     this.alvoCombate = m;
     if (m.sprite && this.jogador) virarMonstro(m.sprite, this.jogador.x > m.sprite.x);
@@ -1570,6 +1573,7 @@ class CenaMundo extends Phaser.Scene {
   async iniciarCombate(m, conviteParty = null) {
     if (this.emCombate || this.iniciandoCombate || this.atravessando || !m || (!m.vivo && !conviteParty)) return;
     if(document.getElementById('px-troca')) return;
+    if (!conviteParty && this.lutaVivaVale(m)) return this.iniciarLutaViva(m, true);
     this.iniciandoCombate = true;
     this.alvoCombate = null;
     this.alvoInteracao = null;
@@ -1611,32 +1615,7 @@ class CenaMundo extends Phaser.Scene {
       this.iniciandoCombate = false;
     }
     if (!this.sys || !this.sys.isActive() || this.atravessando) return;
-    if (!r || r.erro) {
-      this.marcarAlvo(null);
-      // Se o servidor disse que o monstro ainda está em recarga, coloca-o em respawn visual no cliente para nunca travar em loop de aggro!
-      if (r && /(ainda não voltou|já foi derrotado)/i.test(r.erro || '') && m) {
-        m.vivo = false;
-        m.alertado = false;
-        if (ZONAS[this.zona]?.dungeon) {
-          m.respawnFim = 0;
-          m.sprite?.setVisible(false);
-          m.rotulo?.setVisible(false);
-          m.aura?.setVisible(false);
-          return;
-        }
-        const pCasa = isoParaTela(m.casa.x, m.casa.y);
-        m.pos = { ...m.casa };
-        m.respawnInicio = this.time.now;
-        m.respawnFim = this.time.now + 30000;
-        if (m.sprite && m.sprite.scene) m.sprite.setPosition(pCasa.x, pCasa.y + 4).setAlpha(0.28).setTint(0x7c8496).setVisible(true);
-        if (m.rotulo && m.rotulo.scene) m.rotulo.setPosition(pCasa.x, pCasa.y - alturaMonstro(m.tipo) - 10).setText('⏳ 30s').setAlpha(0.75).setVisible(true);
-        if (m.aura && m.aura.scene) m.aura.setVisible(false);
-        return;
-      }
-      this.lutaRecusada(m);
-      this.mostrarAviso((r && r.erro) || 'Não foi possível iniciar o combate.');
-      return;
-    }
+    if (!r || r.erro) { this.marcarAlvo(null); this.monstroNaoVeio(m, r); return; }
     this.emCombate = true;
     document.getElementById('convite-combate')?.remove();
     document.getElementById('convite-dungeon')?.remove();
@@ -1676,6 +1655,31 @@ class CenaMundo extends Phaser.Scene {
       mundo:this,sessaoPX:r.resposta.sessao, aliadoInicial: conviteParty || null,
       aoTerminar: (resultado) => this.terminarCombate(grupo, resultado),
     });
+  }
+
+  monstroNaoVeio(m, r) {
+    // Se o servidor disse que o monstro ainda está em recarga, coloca-o em respawn visual no cliente para nunca travar em loop de aggro!
+    if (r && /(ainda não voltou|já foi derrotado)/i.test(r.erro || '') && m) {
+      m.vivo = false;
+      m.alertado = false;
+      if (ZONAS[this.zona]?.dungeon) {
+        m.respawnFim = 0;
+        m.sprite?.setVisible(false);
+        m.rotulo?.setVisible(false);
+        m.aura?.setVisible(false);
+        return;
+      }
+      const pCasa = isoParaTela(m.casa.x, m.casa.y);
+      m.pos = { ...m.casa };
+      m.respawnInicio = this.time.now;
+      m.respawnFim = this.time.now + 30000;
+      if (m.sprite && m.sprite.scene) m.sprite.setPosition(pCasa.x, pCasa.y + 4).setAlpha(0.28).setTint(0x7c8496).setVisible(true);
+      if (m.rotulo && m.rotulo.scene) m.rotulo.setPosition(pCasa.x, pCasa.y - alturaMonstro(m.tipo) - 10).setText('⏳ 30s').setAlpha(0.75).setVisible(true);
+      if (m.aura && m.aura.scene) m.aura.setVisible(false);
+      return;
+    }
+    this.lutaRecusada(m);
+    this.mostrarAviso((r && r.erro) || 'Não foi possível iniciar o combate.');
   }
 
   // A luta não começou: o monstro para de puxar por um tempo e o jogador consegue sair andando
@@ -1725,6 +1729,11 @@ class CenaMundo extends Phaser.Scene {
     } finally {
       this.finalizandoCombate = false;
     }
+    this.concluirLuta(lista, resultado, r, monstrosDaRegiao);
+  }
+
+  // O servidor respondeu: mostra o prêmio, o renascimento ou a volta ao começo da região
+  concluirLuta(lista, resultado, r, monstrosDaRegiao) {
     // O mapa só acorda no próximo quadro, então isActive() ainda diz que não. Só desiste se a cena foi encerrada.
     if (!this.sys || this.sys.settings.status >= Phaser.Scenes.SHUTDOWN) return;
     // mudou de região enquanto o servidor respondia: a ficha já veio atualizada, o mapa da luta não existe mais
@@ -1803,6 +1812,8 @@ class CenaMundo extends Phaser.Scene {
         ? `Vitória${grpTxt}! +${res.xp} XP. Subiu para o nível ${this.personagem.nivel}! Abra Pontos (P) e distribua.`
         : `Vitória${grpTxt}! +${res.xp} XP`) + (res.moedas ? ` · +${res.moedas} moedas` : '') + (itens ? ` · ${itens}` : '') + relTxt + (cosm ? ` · ✨ ${cosm.nome}` : ''));
       if (res.subiu || res.reliquia) this.cameras.main.flash(450, 255, 225, 140);
+    } else if (res.fim === 'fuga') { // longe demais da casa do monstro: ninguém ganha nada, e cada um fica onde está
+      this.atualizarHud();
     } else {
       if (resultado.fim === 'vitoria') this.mostrarAviso('O servidor não confirmou a vitória.');
       // Derrota: volta ao começo da região, sem perder nada
@@ -1894,11 +1905,13 @@ class CenaMundo extends Phaser.Scene {
     window.addEventListener('aviso-jogo', aoAviso);
     this.events.once('shutdown', () => window.removeEventListener('aviso-jogo', aoAviso));
     if (!this.rede) return;
-    this.rede.on('entrou', (id, d) => { if (!this.emCombate) this.adicionarOutro(id, d); });
+    this.rede.on('entrou', (id, d) => { if (!this.emCombate || this.luta) this.adicionarOutro(id, d); });
     this.rede.on('saiu', (id) => this.removerOutro(id));
-    this.rede.on('passo', (id, x, y, zona) => { if (!this.emCombate && zona === this.zona) this.passoDoOutro(id, x, y); });
+    this.rede.on('passo', (id, x, y, zona) => { if ((!this.emCombate || this.luta) && zona === this.zona) this.passoDoOutro(id, x, y); });
     const encontro=this.personagem.estado_servidor?.combate;
-    if(encontro?.sala && encontro.inicio>Date.now()-1800000) this.time.delayedCall(600,()=>{
+    // recarregou a página no meio da luta do grupo: volta para ela
+    if(encontro?.viva) this.time.delayedCall(600,()=>{ this.chamadoVivo({salaId:encontro.sala,zona:encontro.zona,sementeDungeon:encontro.sementeRun,monstros:encontro.monstros.map(k=>Number(k.split(':').pop())),nome:'O grupo'}); });
+    else if(encontro?.sala && encontro.inicio>Date.now()-1800000) this.time.delayedCall(600,()=>{
       const idx=Number(encontro.monstro.split(':').pop());
       const m=this.monstros.find(o=>o.indice===idx && o.vivo);
       if(m && encontro.zona===this.zona && (this.sementeDungeon||0)===(encontro.sementeRun||0)) this.iniciarCombate(m,{salaId:encontro.sala,centro:encontro.centro});
@@ -1911,6 +1924,7 @@ class CenaMundo extends Phaser.Scene {
       }
       if(ev?.tipo==='convite' && !this.estaNaParty(ev.de))return;
       if (!ev) return;
+      if (ev.viva) { if (ev.tipo === 'convite' && LUTA_VIVA.ligada) this.chamadoVivo(ev); return; }
       if (this.emCombate) return; // já está lutando: o convite de outra luta não vale
       if (ev.tipo === 'convite' && !this.iniciandoCombate && ev.zona === this.zona) {
         const alvoM = (this.monstros || []).find((x) => x.indice === ev.monstroIdx)
@@ -2109,7 +2123,7 @@ class CenaMundo extends Phaser.Scene {
     const nome = this.criarRotulo('◆ ' + (d.nome || '?') + (d.nivel ? ' · Nv ' + d.nivel : ''), false);
     this.outros.set(id, { sprite, nome, aura, pos, dados: { ...d, id }, fila: [], andando: false });
     this.aplicarEstiloNomeOutro(id, this.outros.get(id));
-    if (this.emCombate) {
+    if (this.emCombate && !this.luta) {
       this.rotulosDaPraca = this.rotulosDaPraca || [];
       for (const o of [sprite, aura, nome]) if (o) { o.setVisible(false); this.rotulosDaPraca.push(o); }
     }
@@ -2177,7 +2191,7 @@ class CenaMundo extends Phaser.Scene {
 
   passoDoOutro(id, x, y) {
     const o = this.outros.get(id);
-    if (!o) return;
+    if (!o || this.luta?.sprites[id]) return; // na minha luta: quem diz onde ele está é a luta
     const dest = this.casaLivre(x, y);
     const d = hexDist(o.pos, dest);
     if (d === 0) {o.fila=[];return;}
@@ -2297,10 +2311,11 @@ class CenaMundo extends Phaser.Scene {
     });
 
     this.input.on('pointerup', (ptr) => {
-      if (this.emCombate || this.iniciandoCombate || this.atravessando) return;
+      if ((this.emCombate && !this.luta) || (this.iniciandoCombate && !this.chamandoLuta) || this.atravessando) return;
       // Ignora se foi um arraste longo ou o fim de uma pinça
       if (Phaser.Math.Distance.Between(ptr.downX, ptr.downY, ptr.upX, ptr.upY) > 14 * DPR()) return;
       if (this.time.now - (this.pincaEm || -9999) < 500) return;
+      if (this.luta) { this.luta.tocou(ptr); return; }
       const alvo = telaParaIso(ptr.worldX, ptr.worldY);
       const outro = this.outroEm(alvo.x, alvo.y);
       if (outro && typeof abrirInspecaoJogador === 'function') { abrirInspecaoJogador({ ...outro.dados, id: outro.dados?.id }, this); return; }
@@ -2347,6 +2362,7 @@ class CenaMundo extends Phaser.Scene {
         this.fila = [];
         this.marcasCaminho?.clear(true, true);
       }
+      else if (this.luta) return; // as outras teclas são da luta
       else if (k === 'e') HUD.agir();
       else if (k === 'p') alternarPainelPontos(this);
       else if (k === 'k') alternarPainelSkills(this);
@@ -2397,9 +2413,17 @@ class CenaMundo extends Phaser.Scene {
       VISUAL.parar(this.jogador);
       this.rede?.parou(this.pos.x, this.pos.y);
     }
-    if (!this.teclas || !this.teclas.size || this.andando || this.emCombate || this.iniciandoCombate || this.atravessando) return;
+    if (!this.teclas || !this.teclas.size || this.andando || this.emCombate || (this.iniciandoCombate && !this.chamandoLuta) || this.atravessando) return;
+    const casa = this.casaDoTeclado();
+    if (!casa) return;
+    this.fila = [casa];
+    this.darPasso();
+  }
+
+  // a casa vizinha para onde as teclas seguradas apontam
+  casaDoTeclado() {
     const { dx, dy } = this.direcaoTeclado();
-    if (!dx && !dy) return;
+    if (!dx && !dy) return null;
     // Escolhe o vizinho hexagonal mais alinhado com a direção; se estiver bloqueado, desliza para o 2º melhor
     const o = isoParaTela(this.pos.x, this.pos.y);
     const len = Math.hypot(dx, dy) || 1;
@@ -2414,9 +2438,7 @@ class CenaMundo extends Phaser.Scene {
       })
       .filter((c) => c.s > 0.2)
       .sort((a, b) => b.s - a.s);
-    if (!candidatos.length) return;
-    this.fila = [candidatos[0].v];
-    this.darPasso();
+    return candidatos[0]?.v || null;
   }
 
   abrirPortaDungeon(portal) {

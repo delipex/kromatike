@@ -5,7 +5,7 @@ for(const f of fs.readdirSync('src').filter(f=>f.endsWith('.js'))) new vm.Script
 const avisos=[]; // o que o servidor manda pronto para quem está na luta em grupo
 const ctx=vm.createContext({console,structuredClone,crypto,Response,URL,Date,AbortSignal,Deno:{serve(){},env:{get:()=>'https://x.test'}},
   fetch:async(url,o)=>{assert.equal(url,'https://x.test/realtime/v1/api/broadcast');avisos.push(...JSON.parse(o.body).messages);return {ok:true}}});
-vm.runInContext(['src/mapa.js','src/regras.js','src/acoes.js','supabase/funcao-entrada.js'].map(read).join('\n')+'\nglobalThis.reg=REGRAS;globalThis.mb=mulberry32;globalThis.z=ZONAS_DADOS;globalThis.ac=ACOES;',ctx);
+vm.runInContext(['src/mapa.js','src/regras.js','src/tempo-real.js','src/acoes.js','supabase/funcao-entrada.js'].map(read).join('\n')+'\nglobalThis.reg=REGRAS;globalThis.mb=mulberry32;globalThis.z=ZONAS_DADOS;globalThis.ac=ACOES;',ctx);
 const R=ctx.reg;
 console.log('Catálogo',R.ARSENAL.length,'Zonas',Object.keys(ctx.z).length);
 for(const [id,z] of Object.entries(ctx.z))for(const m of z.monstros)assert.ok(R.MONSTROS[m.tipo],id+' '+m.tipo);

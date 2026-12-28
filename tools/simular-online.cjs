@@ -9,9 +9,16 @@ const usuario=t=>({id:'u'+t,email:`jogador${t}@exemplo.com`,app_metadata:{pergun
 const uuid=()=>`00000000-0000-4000-8000-${String(++n).padStart(12,'0')}`;
 const novo=(d)=>({id:uuid(),nivel:1,xp:0,matizes:{},pontos_livres:0,inventario:{},equipados:{},profissoes:{},estado_servidor:{},revisao_px:0,zona:'clareira',x:42,y:42,visto_em:null,criado_em:new Date(Date.now()+n).toISOString(),...d});
 for(let u=1;u<5;u++)['lamina','tecelao'].forEach((classe,i)=>T.personagens.push(novo({user_id:'u'+u,nome:['Alfa','Beta','Gama','Delta'][u-1]+(i?'Dois':'Um'),classe,slot:i+1,nivel:20,pontos_livres:38,matizes:{}})));
+// LUTA="solaria,8,83,24": quatro contas já equipadas (Guardião, Lâmina, Atirador e Tecelão), neste lugar e neste nível, para testar um chefe em grupo
+if(process.env.LUTA){
+  const [zona,x,y,nivel]=process.env.LUTA.split(','),{carrega,heroi}=require('../docs/prototipo/comum.js'),[R]=carrega('src/regras.js'),nv=Number(nivel),cores={guardiao:['aureo','anil'],lamina:['violeta','rubro'],atirador:['aureo','rubro'],tecelao:['violeta','aureo']};
+  T.personagens.filter(p=>p.slot===1).forEach((p,i)=>{const classe=Object.keys(cores)[i],m=Object.fromEntries(cores[classe].map(c=>[c,Math.floor((nv-1)*1.5)])),h=heroi(R,classe,nv,m,i%2?'B':'A');h.inventario.pocoes=4;
+    for(const k of ['classe','nivel','matizes','inventario','equipados','estado_servidor'])p[k]=structuredClone(h[k]);Object.assign(p,{pontos_livres:0,zona,x:Number(x)+i%2,y:Number(y)+(i>>1)});});
+}
+const contem=(a,b)=>Array.isArray(b)?Array.isArray(a)&&b.every(v=>a.some(w=>contem(w,v))):b&&typeof b==='object'?!!a&&Object.entries(b).every(([k,v])=>contem(a[k],v)):a===b;
 function consulta({tabela,op='select',filtros=[],dados,limite}){
   const t=T[tabela]||(T[tabela]=[]);
-  let l=t.filter(x=>filtros.every(([o,k,v])=>o==='eq'?x[k]===v:o==='gt'?x[k]&&x[k]>v:o==='in'?v.includes(x[k]):true));
+  let l=t.filter(x=>filtros.every(([o,k,v])=>o==='eq'?x[k]===v:o==='gt'?x[k]&&x[k]>v:o==='in'?v.includes(x[k]):o==='cs'?contem(x[k],v):true));
   if(op==='upsert'){const v=t.find(x=>x.semana===dados.semana&&x.personagem===dados.personagem);if(v)Object.assign(v,dados);else t.push({...dados});}
   if(op==='insert'){const x=novo(dados);t.push(x);l=[x];}
   if(op==='update')l.forEach(x=>{if(['inventario','equipados','estado_servidor','nivel','xp','matizes','pontos_livres','profissoes'].some(k=>k in dados))x.revisao_px++;Object.assign(x,structuredClone(dados));});
@@ -29,7 +36,7 @@ function pxSalvar({sala,versao_atual,conteudo,fichas}){
 }
 // o mesmo jeito de consultar do Supabase; "rodar" decide se é direto (servidor) ou pela rede (navegador)
 const CLIENTE=`(rodar)=>(tabela)=>{const c={tabela,filtros:[]};const um=(f)=>rodar(c).then(l=>({data:l[0]??null,error:!l[0]&&f?{message:'nada'}:null}));
- const q={select:()=>q,order:()=>q,or:()=>q,neq:()=>q,ilike:()=>q,is:()=>q,not:()=>q,gte:()=>q,limit:(x)=>(c.limite=x,q),eq:(k,v)=>(c.filtros.push(['eq',k,v]),q),gt:(k,v)=>(c.filtros.push(['gt',k,v]),q),in:(k,v)=>(c.filtros.push(['in',k,v]),q),
+ const q={select:()=>q,order:()=>q,or:()=>q,neq:()=>q,ilike:()=>q,is:()=>q,not:()=>q,gte:()=>q,limit:(x)=>(c.limite=x,q),eq:(k,v)=>(c.filtros.push(['eq',k,v]),q),gt:(k,v)=>(c.filtros.push(['gt',k,v]),q),contains:(k,v)=>(c.filtros.push(['cs',k,v]),q),in:(k,v)=>(c.filtros.push(['in',k,v]),q),
  update:(d)=>(c.op='update',c.dados=d,q),insert:(d)=>(c.op='insert',c.dados=d,q),upsert:(d)=>(c.op='upsert',c.dados=d,q),delete:()=>(c.op='delete',q),single:()=>um(1),maybeSingle:()=>um(0),then:(ok,ru)=>rodar(c).then(l=>ok({data:l,error:null}),ru)};return q}`;
 // o que o banco deixa o navegador ler (supabase/etapa13.sql)
 const PUBLICO=['id','nome','classe','nivel','xp','x','y','zona','slot','aparencia','matizes','profissoes','visto_em'];

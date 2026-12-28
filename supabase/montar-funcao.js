@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const raiz = path.join(__dirname, '..');
-const partes = ['src/mapa.js', 'src/regras.js', 'src/acoes.js', 'supabase/funcao-entrada.js'];
+const partes = ['src/mapa.js', 'src/regras.js', 'src/tempo-real.js', 'src/acoes.js', 'supabase/funcao-entrada.js'];
 const corpo = partes.map((f) => `// ===== ${f} =====\n` + fs.readFileSync(path.join(raiz, f), 'utf8')).join('\n\n');
 const saida = `// @ts-nocheck
 // ARQUIVO GERADO por supabase/montar-funcao.js: não edite à mão.

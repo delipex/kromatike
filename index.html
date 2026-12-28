@@ -227,6 +227,57 @@
     .slot kbd { position: absolute; left: -3px; top: -4px; z-index: 1; font: 400 13px/1 'Jersey 15', monospace; color: #fff; text-shadow: 0 1px 0 #000, 1px 0 0 #000; }
     .slot.editar { width: calc(var(--slot) * .62); color: var(--ouro-claro); font: 400 22px/1 'Jersey 15', monospace; --c: transparent; }
 
+    /* luta em tempo real: a mesma barra ganha custo, espera e poção; o menu e a missão dão licença */
+    .slot .custo { position: absolute; right: -3px; bottom: -4px; z-index: 1; font: 400 15px/1 'Jersey 15', monospace; color: #ffe27a; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000; }
+    .slot .rec { position: absolute; inset: -2px; z-index: 2; display: grid; place-items: center; background: #0a0806c8; font: 400 25px/1 'Jersey 15', monospace; color: #ffd08a; }
+    .hud.em-luta .slot kbd { z-index: 3; }
+    .slot .rec:empty, .hud:not(.em-luta) .slot .custo, .hud:not(.em-luta) .slot.pocao { display: none; }
+    .slot.pocao px-i { --e: 1.5; position: absolute; inset: 0; margin: auto; }
+    .slot.pocao .custo { color: #fff; }
+    .hud.em-luta .slot.sem img, .hud.em-luta .slot.sem px-i { filter: grayscale(.8) brightness(.5); }
+    .hud.em-luta .slot.ativa { outline: 2px solid #ffe27a; outline-offset: 1px; }
+    .hud.em-luta .slot:active { transform: translateY(2px); }
+    .hud.em-luta .hud-menu, .hud.em-luta .hud-missao, .hud.em-luta #hud-acao, .hud.em-luta .slot.editar, .hud.em-luta #btn-pocao-mundo { display: none !important; }
+    .hud.em-luta .hud-aviso { bottom: calc(var(--seguro-b) + var(--barra-h) + 86px); }
+    #ui-combate.viva { display: block; z-index: 21; --miudo: 11px; }
+    #ui-combate.viva .alvo-vivo { position: absolute; left: 50%; top: var(--seguro-c); transform: translateX(-50%); width: min(300px, calc(100vw - 20px)); display: flex; flex-direction: column; gap: 3px; box-sizing: border-box; border-width: 10px; padding: 0; }
+    #ui-combate.viva .cabeca { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    #ui-combate.viva .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; text-shadow: 0 2px 0 #000, 1px 0 0 #000, -1px 0 0 #000; } #ui-combate.viva .nome small { font: inherit; font-size: 15px; color: #c8b48a; }
+    #ui-combate.viva .ver-perigo { margin: 0; flex: none; }
+    #ui-combate.viva .linha-alvo { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px; } #ui-combate.viva .res-monstro { justify-content: flex-start; }
+    #ui-combate.viva .ficha-monstro { width: 100%; }
+    #ui-combate.viva .grupo-monstros { pointer-events: auto; margin: 0; }
+    #ui-combate.viva .aviso-mortal { position: absolute; left: 50%; top: calc(var(--seguro-c) + 128px); transform: translateX(-50%); margin: 0; width: max-content; }
+    #ui-combate.viva .grupo-vivo { position: absolute; left: var(--seguro-e, 8px); top: calc(var(--seguro-c) + 122px); width: 172px; display: flex; flex-direction: column; gap: 4px; pointer-events: auto; }
+    #ui-combate.viva .grupo-vivo[hidden] { display: none; }
+    #ui-combate.viva .aliado-vivo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; padding: 3px 7px 4px; line-height: 1.2; background: #14100cd9; box-shadow: 0 0 0 1px #120c06, inset 0 0 0 1px #5a4628; font-size: 12px; color: #f3e6c8; }
+    #ui-combate.viva .aliado-vivo b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #ui-combate.viva .aliado-vivo small { color: #ffe08a; }
+    #ui-combate.viva .aliado-vivo i { grid-column: 1 / 3; height: 5px; background: #2a1c14; } #ui-combate.viva .aliado-vivo s { display: block; height: 100%; background: #d9534a; }
+    #ui-combate.viva .aliado-vivo.caido { opacity: .55; }
+    #ui-combate.viva .grupo-vivo p { margin: 0; padding: 5px 7px; background: #14100ce6; color: #ffd0b8; font-size: 12px; }
+    #ui-combate.viva .grupo-vivo button { align-self: flex-start; min-height: 32px; padding: 4px 10px; font: inherit; font-size: 12px; color: #f3e6c8; background: #2a1c14e6; border: 1px solid #6a5230; cursor: pointer; }
+    #ui-combate.viva .base-viva { position: absolute; left: 50%; bottom: calc(var(--seguro-b) + var(--barra-h) + 10px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px; width: max-content; max-width: calc(100vw - 16px); }
+    #ui-combate.viva .base-viva .pills-status { justify-content: center; margin: 0; }
+    #ui-combate.viva .base-viva .energia { padding: 5px 10px; background: #14100cd9; box-shadow: 0 0 0 1px #120c06, inset 0 0 0 1px #5a4628; }
+    #ui-combate.viva .energia span { background: #1a1410; } #ui-combate.viva .energia span.cheia { background: radial-gradient(circle at 40% 35%, #fff0b8, #d9a83e); }
+    #ui-combate.viva .energia em { color: #ffe7a8; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000; }
+    /* tela estreita: retrato e minimapa ocupam o alto, então o alvo desce uma linha */
+    @media (max-width: 759px) { #ui-combate.viva .alvo-vivo { top: calc(var(--seguro-c) + 124px); width: min(270px, calc(100vw - 20px)); } #ui-combate.viva .aviso-mortal { top: calc(var(--seguro-c) + 232px); }
+      /* em pé, o grupo vira uma faixa entre o retrato e o alvo */
+      .hud.em-luta :is(.hud-zoom, .hud-mapa .zona) { display: none; }
+      #ui-combate.viva .grupo-vivo { left: 10px; right: 10px; width: auto; flex-direction: row; flex-wrap: wrap; }
+      #ui-combate.viva .aliado-vivo { flex: 1 1 0; min-width: 0; } #ui-combate.viva .grupo-vivo p { order: 9; flex: 1 0 100%; }
+      #ui-combate.viva.grupo .alvo-vivo { top: calc(var(--seguro-c) + 164px); } #ui-combate.viva.grupo .aviso-mortal { top: calc(var(--seguro-c) + 272px); } }
+    @media (max-height: 500px) and (orientation: landscape) {
+      .hud.em-luta .hud-barra { left: 50%; }
+      .hud.em-luta .hud-zoom { display: flex; } .hud.em-luta .hud-mapa .zona { display: block; }
+      #ui-combate.viva .grupo-vivo { left: var(--seguro-e, 8px); right: auto; width: 160px; flex-direction: column; flex-wrap: nowrap; } #ui-combate.viva .aliado-vivo { flex: none; }
+      #ui-combate.viva.grupo .alvo-vivo { top: var(--seguro-c); } #ui-combate.viva.grupo .aviso-mortal { top: calc(var(--seguro-c) + 84px); }
+      #ui-combate.viva .alvo-vivo { top: var(--seguro-c); width: clamp(150px, calc(100vw - 420px), 240px); }
+      #ui-combate.viva .ficha-monstro { top: calc(100% + 4px); right: 0; max-height: 46vh; overflow-y: auto; }
+      #ui-combate.viva .aviso-mortal { top: calc(var(--seguro-c) + 84px); }
+    }
+
     /* menu: botões de bronze */
     .hud-menu { position: absolute; right: var(--seguro-d); bottom: calc(var(--seguro-b) + var(--barra-h) + 8px); display: flex; flex-flow: column wrap-reverse; justify-content: flex-end; gap: 5px;
       --topo-menu: 180px; max-height: calc(100vh - var(--seguro-b) - var(--seguro-c) - var(--barra-h) - 8px - var(--topo-menu)); } /* sem altura, vira duas colunas em vez de cobrir o minimapa */
@@ -599,6 +650,7 @@
     #ui-combate .barra { height: 11px !important; border-radius: 0 !important; background: #0e0b09 !important; box-shadow: 0 0 0 1px #120c06, inset 0 0 0 1px #3a2e22; position: relative; }
     #ui-combate .barra i { background: linear-gradient(#ff7a62 0 30%, #d6402e 30% 70%, #8c2218 70%) !important; }
     #ui-combate .barra.monstro i { background: linear-gradient(#e8e4dc 0 30%, #a8a296 30% 70%, #6c6964 70%) !important; }
+    #ui-combate .barra.escudo i { background: linear-gradient(#d0f4ff 0 35%, #5eb8f2 35% 75%, #2c6ea8 75%) !important; }
     #ui-combate .barra::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 9px, #0008 9px 10px); }
     #ui-combate .centro strong { font-family: 'Jersey 15', monospace; font-weight: 400; font-size: 22px; color: #ead39a; text-shadow: 0 2px 0 #000; }
     #ui-combate [data-relogio] { font-family: 'Jersey 15', monospace; font-size: 18px; }
@@ -1269,7 +1321,7 @@
     @keyframes brilhoMitico { 50% { box-shadow: inset 0 0 18px #ffd16688, 0 0 14px #ff9526cc; } }
     /* HUD da Party */
     .hud-party { position: absolute; left: var(--seguro-e); top: calc(var(--seguro-c) + 158px); min-width: 175px; max-width: 220px; padding: 5px 8px; background: #181e28eb; box-shadow: 0 0 0 1px #0d131a, inset 0 0 0 1px #4b7bb0; display: flex; flex-direction: column; gap: 3px; }
-    .hud-party[hidden] { display: none; }
+    .hud-party[hidden], .hud-party.em-luta { display: none; }
     .hud-party .hp-topo { display: flex; justify-content: space-between; align-items: center; font: 400 14px/1 'Jersey 15', monospace; color: #a8dcff; border-bottom: 1px solid #304c6e; padding-bottom: 2px; }
     .hud-party .hp-topo button { background: none; border: 0; color: #ff9c9c; cursor: pointer; font-size: 13px; padding: 0 3px; }
     .hud-party .hp-mem { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: #e8f0fa; }
@@ -1722,6 +1774,7 @@
   <script src="src/icones.js?v=b151"></script>
   <script src="src/mapa.js?v=b151"></script>
   <script src="src/regras.js?v=b151"></script>
+  <script src="src/tempo-real.js?v=b151"></script>
   <script src="src/boneco.js?v=b151"></script>
   <script src="src/colecoes.js?v=b151"></script>
   <script src="src/visual.js?v=b151"></script>
@@ -1741,6 +1794,8 @@
   <script src="src/efeitos.js?v=b151"></script>
   <script src="src/chao.js?v=b151"></script>
   <script src="src/combate.js?v=b151"></script>
+  <script src="src/sala-viva.js?v=b151"></script>
+  <script src="src/luta-viva.js?v=b151"></script>
   <script src="src/torre.js?v=b151"></script>
   <script src="src/reino.js?v=b151"></script>
   <script src="src/personagem.js?v=b151"></script>

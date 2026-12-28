@@ -763,6 +763,9 @@ class CenaCombate extends Phaser.Scene {
     this.atualizarUi();
   }
 
+  // quanto falta para um efeito acabar: em turnos aqui, em segundos na luta em tempo real
+  quanto(a, efeito, turnos) { return turnos + 't'; }
+
   statusPillsHtml(a) {
     const p = [];
     const pill = (cls, txt) => p.push(`<span class="st-pill ${cls}">${txt}</span>`);
@@ -775,8 +778,8 @@ class CenaCombate extends Phaser.Scene {
     if (a.invisivel) pill('buff', '👁 Sombras');
     if (a.reerguer) pill('buff', '✦ Reerguer');
     if (a.lentidao > 0) pill('debuff', `❄ -${a.lentidao} EN`);
-    if (a.sangramento) pill('debuff', `🩸 Sangr.${a.sangramento.pilhas > 1 ? ' x' + a.sangramento.pilhas : ''} ${a.sangramento.turnos}t`);
-    if (a.queimadura) pill('debuff', `🔥 Queim. ${a.queimadura.turnos}t`);
+    if (a.sangramento) pill('debuff', `🩸 Sangr.${a.sangramento.pilhas > 1 ? ' x' + a.sangramento.pilhas : ''} ${this.quanto(a, 'sangramento', a.sangramento.turnos)}`);
+    if (a.queimadura) pill('debuff', `🔥 Queim. ${this.quanto(a, 'queimadura', a.queimadura.turnos)}`);
     if (a.veneno > 0) pill('debuff', `☠ Veneno ${a.veneno}`);
     if (a.brasas > 0) pill('debuff', `💥 ${a.brasas}/5 Brasas`);
     if (a.corrosao) pill('debuff', `🧪 Corroído x${a.corrosao.pilhas}`);
@@ -789,7 +792,7 @@ class CenaCombate extends Phaser.Scene {
       if (a.vapor >= t) pill('debuff', '♨ Vapor -15%');
       if (a.anuncio >= t) pill('debuff', '☠ Morte anunciada');
     }
-    for (const b in a.buffs || {}) if (NOME_BUFF[b] && a.buffs[b] > 0) pill('buff', `✦ ${NOME_BUFF[b]} ${a.buffs[b]}t`);
+    for (const b in a.buffs || {}) if (NOME_BUFF[b] && a.buffs[b] > 0) pill('buff', `✦ ${NOME_BUFF[b]} ${this.quanto(a, b, a.buffs[b])}`);
     if (a.enraizado || a.preso) pill('debuff', '🌿 Enraizado');
     if (a.selado) pill('debuff', '🔒 Sem especial');
     if (a.confuso) pill('debuff', '💫 Sem rumo');

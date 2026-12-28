@@ -1,0 +1,48 @@
+# Luta em tempo real — como funciona e como voltar atrás
+
+## Voltar para os turnos
+
+As duas lutas moram no jogo ao mesmo tempo. A de turnos não foi apagada nem mudada.
+
+| Quero | Faço |
+|---|---|
+| Ver só no meu navegador como era | Abro o jogo com `?turnos` no fim do endereço |
+| Voltar para todos | Em `src/tempo-real.js`, no topo: `const LUTA_EM_TEMPO_REAL = false;`, subo a versão e publico só o site |
+| Jogar fora o trabalho inteiro | O jogo de antes está guardado na marca `turnos-b151` e no ramo `melhorias` |
+
+- Não há mudança no banco de dados: nenhum SQL para desfazer.
+- O servidor aceita os dois jeitos ao mesmo tempo. Quem estiver com a página antiga aberta continua lutando em turnos até recarregar.
+- Nível, itens, XP, missões e habilidades são os mesmos nos dois. Voltar não tira nada de ninguém.
+- A Torre do Prisma continua em turnos.
+
+## O que muda para quem joga
+
+- A luta acontece no próprio mapa, sem tela separada.
+- Tocar no monstro: o personagem chega perto e bate sozinho a cada 2 segundos.
+- As 6 habilidades continuam na barra. Um turno virou 6 segundos, e a energia volta aos poucos.
+- O golpe forte marca o chão por cerca de 2 segundos antes de cair.
+- O monstro percebe quem chega a 3 casas (chefe, 4) e vai atrás. Nas masmorras são 4 casas (chefe, 5). Os de nível abaixo de 6 e os fracos demais para o seu nível só brigam se você começar.
+- Se ele se afastar mais de 10 casas da casa dele (12 para chefe), desiste, volta e recupera toda a vida.
+- Quem está parado não revida sozinho. Assim ninguém deixa o personagem caçando sem jogar.
+
+## Em grupo
+
+- Alguém do grupo a até 20 casas do monstro: a luta já abre para todos.
+- Quem chega a 8 casas entra sozinho na luta. De mais longe, entra tocando no monstro. Dá para entrar no meio.
+- Quem cai fica no chão e ganha o prêmio se o grupo vencer. Quem não atacou nem usou habilidade não ganha.
+- Quem se afasta mais de 16 casas dos monstros, ou toca em "Sair", deixa a luta com a vida que tinha.
+
+## Por dentro
+
+- `src/tempo-real.js` (`TEMPO`): o relógio da luta, em passos de 50 ms, com as mesmas regras de `src/regras.js`. Mesmo começo e mesmas ordens dão sempre o mesmo resultado.
+- `src/luta-viva.js` (`LutaViva`): a luta desenhada no mapa. Só olha o estado, nunca mexe nele.
+- `src/sala-viva.js` (`SalaViva`): o grupo no lado de cada aparelho. O que a própria pessoa faz vale na hora; a ordem de um aliado chega depois, e a luta é refeita desde aquele instante.
+- `src/acoes.js`: `iniciarCombate` com `vivo: true` e `refazerAoVivo`. O servidor refaz a luta inteira antes de dar o prêmio.
+- `supabase/funcao-entrada.js`, ação `lutaViva`: guarda o começo e a lista de ordens na mesma tabela de salas, e avisa os outros pelo mesmo canal da luta em grupo de antes.
+
+Pedidos ao servidor: 2 por luta sozinho; em grupo de 4, por volta de 140 a 165 por minuto de luta, somando os quatro.
+
+## Testar neste computador
+
+- `node docs/prototipo/vivo.js` é o jogador simulado, usado para medir o equilíbrio.
+- `node supabase/montar-funcao.js` e depois, com `ATRASO=1` e `LUTA="solaria,14,76,22"`, `node tools/simular-online.cjs`: quatro contas prontas ao lado de um chefe em `http://localhost:8090/quatro`.

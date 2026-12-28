@@ -66,19 +66,19 @@ const SOCIAL = {
       fechar(){ if(fechado)return; fechado=true; setTimeout(()=>sb.removeChannel(canal).catch(()=>{}),350); },
     };
   },
-  async pedir(c,d) {
+  async pedir(c,d,acao='sessaoPX') {
     if(SERVIDOR.perdeuPosse)return {erro:'Sua conta entrou em outro lugar.'};
     try {
       const controle=new AbortController();
       const prazo=setTimeout(()=>controle.abort(),12000);
-      const {data,error}=await c.rede.sb.functions.invoke(FUNCAO_JOGO.nome,{signal:controle.signal,body:{acao:'sessaoPX',dados:d,personagem:c.personagem.id,sessao:SERVIDOR.sessao}}).finally(()=>clearTimeout(prazo));
+      const {data,error}=await c.rede.sb.functions.invoke(FUNCAO_JOGO.nome,{signal:controle.signal,body:{acao,dados:d,personagem:c.personagem.id,sessao:SERVIDOR.sessao}}).finally(()=>clearTimeout(prazo));
       if(error) {
         FUNCAO_JOGO.conferir(error);
         let msg;
         try{const corpo=await error.context.json();msg=corpo.erro;if(corpo.outroLugar)SERVIDOR.outroLugar(c.rede);}catch{}
         if(!d.repetiu && (msg?.includes('Progresso alterado')||!msg) && ['ler','entrar'].includes(d.op)) {
           await new Promise(ok=>setTimeout(ok,400+Math.random()*400));
-          return this.pedir(c,{...d,repetiu:true});
+          return this.pedir(c,{...d,repetiu:true},acao);
         }
         return {erro:msg||'Falha de conexão.'};
       }

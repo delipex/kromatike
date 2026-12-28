@@ -3686,7 +3686,7 @@ const REGRAS = (() => {
   }
   function congelar(estado, ator, alvo, ev, h) {
     if ((alvo.semGelo || 0) >= estado.turno) return false;
-    alvo.frio = 0; alvo.semGelo = estado.turno + 2;
+    alvo.frio = 0; alvo.semGelo = prazo(estado, 2);
     if (chefao(alvo) || alvo.nivel - (ator.nivel || 1) >= 8) alvo.meiaForca = true; else alvo.congelado = true;
     if (alvo.marca && (pas(ator, 'colosso') || pas(ator, 'sumoArcanista'))) ator.escudo += Math.round(ator.vidaMax * (pas(ator, 'colosso') ? 0.12 : 0.08));
     ev.push({ tipo: 'status', alvo: alvo.id, texto: 'Congelado' }); return true;
@@ -3712,6 +3712,11 @@ const REGRAS = (() => {
   function ocupada(estado, x, y, ignorar) {
     return vivos(estado).some((a) => a.id !== ignorar && a.x === x && a.y === y);
   }
+  // Prazos contados em turnos. Na luta em tempo real (estado.tr) o turno anda em frações, então o prazo vale um turno cheio a partir de agora.
+  const prazo = (estado, n = 0) => estado.turno + n + (estado.tr ? 1 : 0);
+  const nesteTurno = (estado, v) => (estado.tr ? v >= estado.turno : v === estado.turno);
+  // "auto" é o golpe que o personagem repete sozinho na luta em tempo real
+  const habDe = (ator, id) => (id === 'auto' && ator.auto) || HABILIDADES[id];
   function livre(estado, x, y, ignorar) {
     return dentro(estado, x, y) && !bloqueiaPasso(estado.casas[y][x]) && !ocupada(estado, x, y, ignorar) && !alagada(estado, x, y);
   }
@@ -4218,7 +4223,7 @@ const REGRAS = (() => {
 
   // { alcance: casas destacadas, alvos: casas clicáveis }
   function areaHabilidade(estado, ator, habId) {
-    const h = HABILIDADES[habId];
+    const h = habDe(ator, habId);
     if (h.alvo === 'si') return { alcance: [{ x: ator.x, y: ator.y }], alvos: [{ x: ator.x, y: ator.y }] };
     if (h.alvo === 'area') {
       const alcance = hexRaio(ator, h.raioArea || 1).filter((c) => (c.x !== ator.x || c.y !== ator.y) && dentro(estado, c.x, c.y));
@@ -4227,7 +4232,8 @@ const REGRAS = (() => {
     const [amin, amax] = alcanceReal(ator, h);
     const alcance = [], alvos = [];
     const passosMax = h.caminhoMax ? alcancaveis(estado, { ...ator, preso: false, energia: h.caminhoMax }) : null;
-    for (let y = 0; y < estado.casas.length; y++) for (let x = 0; x < estado.casas.length; x++) {
+    const n = estado.casas.length - 1; // só as casas em volta: no mapa inteiro, olhar todas pesaria à toa
+    for (let y = Math.max(0, ator.y - amax); y <= Math.min(n, ator.y + amax); y++) for (let x = Math.max(0, ator.x - amax); x <= Math.min(n, ator.x + amax); x++) {
       const c = { x, y };
       const d = dist(ator, c);
       if (d < amin || d > amax) continue;
@@ -4275,7 +4281,7 @@ const REGRAS = (() => {
   }
 
     function aplicarDano(estado, alvo, dano, eventos, extra = {}) {
-    if (!extra.custo && !extra.letal && alvo.protecaoPX===estado.turno) dano=Math.round(dano/2);
+    if (!extra.custo && !extra.letal && nesteTurno(estado,alvo.protecaoPX)) dano=Math.round(dano/2);
     if (alvo.banido && !extra.letal) return;
     if (alvo.mortal) {
       const g = alvo.mortal, v = dano + (extra.absorvido || 0), a = estado.vez === 'jogador' && estado.atores.jogador;
@@ -4301,7 +4307,7 @@ const REGRAS = (() => {
       const pct=alvo.vida/alvo.vidaMax;
       if(pct<0.30 && ativarPX(alvo,6,99999)) escudoPX(alvo,alvo.vidaMax*0.25,eventos);
       if(pct<0.40 && ativarPX(alvo,17,99999)) alvo.regenPX=3;
-      if(pct<0.25 && ativarPX(alvo,30,99999)) alvo.protecaoPX=estado.turno;
+      if(pct<0.25 && ativarPX(alvo,30,99999)) alvo.protecaoPX=prazo(estado);
       if(pct<0.20 && ativarPX(alvo,31,99999)) {
         alvo.veneno=alvo.venenoDano=0;
         curar(alvo,Math.round(alvo.vidaMax*0.15),eventos,estado);
@@ -4405,7 +4411,7 @@ const REGRAS = (() => {
     if(distanciaPX>=4 && ativarPX(atacante,16)) dano*=1.15;
     if(alvo.imovelPX && distanciaPX>1) dano*=0.88;
     if(atacante.puxadoPX===alvo.id && veste(atacante,22)) { dano*=1.18; atacante.puxadoPX=null; }
-    if(atacante.prismaPX===estado.turno) dano*=1.15;
+    if(nesteTurno(estado,atacante.prismaPX)) dano*=1.15;
     if(h?.cor && h.cor!=='neutra') {
       if(atacante.corPX && atacante.corPX!==h.cor && ativarPX(atacante,23)) dano*=1.15;
       atacante.corPX=h.cor;
@@ -4678,7 +4684,7 @@ const REGRAS = (() => {
   function dirDe(de, para) { return hexDirecao(de, para); }
   // Chefão do mundo não sai do lugar por golpe de ninguém: nem empurrão, nem puxão, nem troca
   function firme(alvo, eventos) {
-    if (!MONSTROS[alvo.tipo]?.mundial) return false;
+    if (!MONSTROS[alvo.tipo]?.mundial && !(alvo.firmeAte > alvo.relogio)) return false;
     eventos.push({ tipo: 'status', alvo: alvo.id, texto: 'Pesado demais (imune)' });
     return true;
   }
@@ -4752,7 +4758,7 @@ const REGRAS = (() => {
     if (h.corrosao) { const p = alvo.corrosao ? Math.min(3, alvo.corrosao.pilhas + 1) : 1; alvo.corrosao = { pilhas: p, turnos: 2 }; eventos.push({ tipo: 'status', alvo: alvo.id, texto: `Corroído x${p}` }); }
     const imuneControle = alvo.lado === 'monstro' && alvo.nivel - ((estado.atores.jogador && estado.atores.jogador.nivel) || 1) >= 8;
     const emTenacidade = !!(cfgAlvoM.tenacidade && (alvo.tenacidadeAte || 0) >= estado.turno);
-    const marcarTenacidade = () => { if (cfgAlvoM.tenacidade) alvo.tenacidadeAte = estado.turno + 2; };
+    const marcarTenacidade = () => { if (cfgAlvoM.tenacidade) alvo.tenacidadeAte = prazo(estado, 2); };
     if (h.enraizar) {
       if (imuneControle || cfgAlvoM.imunePreso || emTenacidade) eventos.push({ tipo: 'status', alvo: alvo.id, texto: emTenacidade ? 'Tenacidade (imune)' : 'Imune a enraizar' });
       else { alvo.enraizado = Math.max(alvo.enraizado, h.enraizar); marcarTenacidade(); eventos.push({ tipo: 'status', alvo: alvo.id, texto: 'Enraizado' }); }
@@ -4773,8 +4779,8 @@ const REGRAS = (() => {
     if (h.cegar) { alvo.cego = h.cegar; eventos.push({ tipo: 'status', alvo: alvo.id, texto: 'Cego' }); }
     if (h.marcar) selar(estado, ator, alvo, eventos);
     const teveFrio = alvo.frio || alvo.congelado || alvo.meiaForca;
-    if (h.brasas) { addBrasas(estado, alvo, h.brasas, eventos, ator, h); if (teveFrio && pas(ator, 'guardiaoCaca')) { alvo.cego = 2; alvo.vapor = estado.turno; } }
-    if (h.frio) { const tb = alvo.brasas; esfriar(estado, ator, alvo, h.frio, eventos, h); if (tb && pas(ator, 'guardiaoCaca')) { alvo.cego = 2; alvo.vapor = estado.turno; } }
+    if (h.brasas) { addBrasas(estado, alvo, h.brasas, eventos, ator, h); if (teveFrio && pas(ator, 'guardiaoCaca')) { alvo.cego = 2; alvo.vapor = prazo(estado); } }
+    if (h.frio) { const tb = alvo.brasas; esfriar(estado, ator, alvo, h.frio, eventos, h); if (tb && pas(ator, 'guardiaoCaca')) { alvo.cego = 2; alvo.vapor = prazo(estado); } }
     if (h.detonar && alvo.brasas > 0 && alvo.vida > 0) {
       const d = Math.max(1, Math.round(alvo.brasas * h.detonar * escalaDoT(ator, h))); alvo.brasas = 0; alvo.brasaDano = 0;
       eventos.push({ tipo: 'explosao', alvo: alvo.id });
@@ -4821,9 +4827,9 @@ const REGRAS = (() => {
 
   function usarHabilidade(estado, atorId, habId, alvoPos, rnd) {
     const ator = estado.atores[atorId];
-    const h = HABILIDADES[habId];
+    const h = habDe(ator, habId);
     if (estado.fim || estado.vez !== ator.lado) return { erro: 'Não é sua vez.' };
-    if (!h || (ator.habilidades && !ator.habilidades.includes(habId))) return { erro: 'Habilidade indisponível.' };
+    if (!h || (h !== ator.auto && ator.habilidades && !ator.habilidades.includes(habId))) return { erro: 'Habilidade indisponível.' };
     if (ator.energia < h.custo) return { erro: 'Energia insuficiente.' };
     if (ator.recargas[habId] > 0) return { erro: `Em recarga: mais ${ator.recargas[habId]} turno(s).` };
     if (h.custoVida && ator.vida <= h.custoVida) return { erro: 'Vida insuficiente.' };
@@ -4842,7 +4848,7 @@ const REGRAS = (() => {
     if (h.buff) for (const b in h.buff) ator.buffs[b] = h.buff[b];
     if (h.energia) ator.energia += h.energia;
     if (h.foco) ator.focoCrit = h.foco;
-    if (h.julgar) { ator.julgou = estado.turno + h.julgar; }
+    if (h.julgar) { ator.julgou = prazo(estado, h.julgar); }
     if (h.invisivel) ator.invisivel = true;
     const ef = ator.atrib.multEfeito || 1;
     const perto = (h.alvo === 'inimigo' && h.alcance && h.alcance[1] <= 1) || (h.alvo === 'area' && !h.raioArea) || !!h.avancar || !!h.teleAdj;
@@ -4853,7 +4859,7 @@ const REGRAS = (() => {
     const chaoEm = (cs, o) => { for (const v of cs) for (const t in o) porNoChao(estado, v.x, v.y, t, { turnos: o[t], lado: ator.lado, dano: Math.max(2, Math.round(4 * escalaDoT(ator, h))), cura: Math.max(3, Math.round(6 * escalaCura(ator, h))) }); };
     if (h.alvo === 'si') {
       if (h.sobraEscudo && !(h.curaAliado && maisFerido([ator, ...colegas(estado, ator, h.curaAliado)]) !== ator)) { const falta = ator.vidaMax - ator.vida, v = Math.round(12 * escalaCura(ator, h) * (pas(ator, 'clerigo') ? CURA_PROPRIA : 1)); if (v > falta) ator.escudo += Math.round((v - falta) * h.sobraEscudo); }
-      if (h.cegarPerto) for (const m of monstrosVivos(estado)) if (dist(m, ator) <= 3) { m.cego = h.cegarPerto; m.vapor = estado.turno; }
+      if (h.cegarPerto) for (const m of monstrosVivos(estado)) if (dist(m, ator) <= 3) { m.cego = h.cegarPerto; m.vapor = prazo(estado); }
       if (h.invisivel || h.proximoVeneno) { if (h.proximoVeneno) ator.proximoVeneno = h.proximoVeneno; }
       if (h.chaoVoltaSi) volta(ator, h.chaoVoltaSi);
       if (h.chaoSi) chaoEm([ator, ...hexVizinhos(ator)], h.chaoSi);
@@ -5030,7 +5036,7 @@ const REGRAS = (() => {
       const sangravaAntes = !!alvo.sangramento;
       let dano = 0;
       const antes0 = { selado: !!alvo.marca, brasas: alvo.brasas, veneno: alvo.veneno, congelado: alvo.congelado || alvo.meiaForca, frio: alvo.frio, ferido: ator.vida < ator.vidaMax * (h.dobraFerido || 0), costas: nasCostas(ator, alvo) || ator.teleportou };
-      let hx = h, mx = 1;
+      let hx = h, mx = h.peso || 1; // peso: só o golpe repetido do tempo real tem
       if (h.seSelado && antes0.selado) hx = { ...hx, ...h.seSelado };
       if (h.estilhaco && antes0.congelado) { mx *= h.estilhaco; alvo.congelado = false; alvo.meiaForca = false; }
       if (h.cerco) mx *= 1 + h.cerco * (1 - ator.vida / ator.vidaMax);
@@ -5064,9 +5070,9 @@ const REGRAS = (() => {
         if (h.sentenca && antes0.selado && !chefao(alvo) && alvo.vida < alvo.vidaMax * h.sentenca) aplicarDano(estado, alvo, alvo.vida, eventos, {});
         if (h.gastaBrasas && antes0.brasas >= h.gastaBrasas) { alvo.brasas = Math.max(0, alvo.brasas - h.gastaBrasas); alvo.corrosao = { pilhas: 2, turnos: 3 }; }
         if (h.ruina && alvo.veneno) alvo.corrosao = { pilhas: Math.min(3, Math.ceil(alvo.veneno / h.ruina)), turnos: 3 };
-        if (h.anuncio) { alvo.anuncio = estado.turno + h.anuncio; alvo.anuncioDe = quem(ator); }
+        if (h.anuncio) { alvo.anuncio = prazo(estado, h.anuncio); alvo.anuncioDe = quem(ator); }
         if (h.banir) { if (chefao(alvo)) alvo.meiaForca = true; else { alvo.congelado = true; alvo.banido = true; } }
-        if (h.provocar) { alvo.fraco = estado.turno; ator.provocou = estado.turno; }
+        if (h.provocar) { alvo.fraco = prazo(estado); ator.provocou = prazo(estado); }
         if (h.aviso && antes0.selado) { alvo.aviso = Math.round(h.aviso * escalaDoT(ator, h)); assinar(alvo, 'atraso', ator); }
         if (h.sangueRuim) { const br = (ator.queimadura ? 2 : 0) + (ator.brasas || 0); if (ator.veneno) addVeneno(alvo, ator.veneno, eventos, ator, h); if (br) addBrasas(estado, alvo, br, eventos, ator, h); if (ator.lentidao || ator.lentoPX || ator.frio) esfriar(estado, ator, alvo, 1, eventos, h); if (ator.sangramento || ator.corrosao) alvo.corrosao = { pilhas: 1, turnos: 2 }; limparEfeitosRuins(ator, eventos); }
         if (h.cerco && alvo.veneno) { const n = alvo.veneno; alvo.veneno = 0; addBrasas(estado, alvo, n, eventos, ator, h); }
@@ -5714,7 +5720,16 @@ const REGRAS = (() => {
     return { eventos };
   }
 
+  // peças que a luta em tempo real (src/tempo-real.js) usa por dentro: a conta do dano e dos efeitos é a mesma dos turnos
+  const motor = {
+    CURA_PROPRIA, SELO, EXPLOSAO, BRASA_TURNO, TERRA_CHEFE: ESCUDO_SEM_DANO, TERRA_RAID: ESCUDO_SEM_DANO_RAID, IRA_TURNO, IRA_PASSO, MORTAL_COMECA, RAID_ONDA,
+    dist, dentro, livre, ocupada, alagada, atorEm, vivos, pas, buff, ehJog, quem, veste, casaDe, donoDa, sortear, bloqueiaPasso,
+    curar, aplicarDano, causarDano, efeitosNoAlvo, addBrasas, addVeneno, esfriar, fixo, assinar, escalaDoT, porNoChao, pisar, empurrar, puxar, pertoDoEstandarte,
+    casasAvisadas, garantirSaida, comecarMortal, abrirIlhas, resolverMortal, verificarFim,
+  };
+
   return {
+    motor,
     PARES, FRIO_DANO, RAIO_EST, INVIS_CURTA: true, VENENO_FICA: true, BRASA_QUEIMA: true, K: {"MISTA":0.6,"FRIO_DANO":0.1,"DOSE":1.6,"BRASA_TURNO":0.8,"EXPLOSAO":14,"ESPALHA":0.6,"SELO":0.15,"COMUM":1.4,"MINI":1.25,"CHEFE":1.15,"CHEFE_CURA":0.5,"RAID_ONDA":0.8,"RAID_DANO":1.8,"GUARDA":0.08},
     ARENA, TEMPO_TURNO, MAX_ARMADILHAS, NIVEL_MAX, MATIZES, INFO_MATIZ, HABILIDADES, CLASSES, MONSTROS,
     ORDEM_RARIDADES, MULT_RARIDADE, naRaridade,

@@ -43,7 +43,7 @@ function agir(e,nome,conta){if(chanceErro)cego=rerr()<chanceErro;let mv=0,df=0;
  for(let k=0;k<14&&!e.fim;k++){const j=e.atores.jogador;if(j.vida<=0)break;const g=sd;let best=valor(e)+.002,ac=null;const testa=(f,a)=>{const c=cl(e);sd=g;const r=f(c);if(!r||r.erro)return;const v=valor(c)+(c.fim==='vitoria'?5:0);if(v>best){best=v;ac=a}};
   const alv=vivo(e).sort((a,b)=>DH(a,j)-DH(b,j))[0];if(!alv)break;const lg=longe(j),rs=saida();
   for(const h of j.habilidades){const D=H[h];if(j.energia<D.custo+rs||j.recargas[h]>0)continue;let al=R.areaHabilidade(e,j,h).alvos;if(D.alvo==='casa')al=D.fonte||D.estandarte?al.sort((a,b)=>her(e).reduce((s,p)=>s+DH(a,p)-DH(b,p),0)).slice(0,3):al.sort((a,b)=>DH(a,alv)-DH(b,alv)).filter((_,i,a)=>i<2||i===a.length-1);if(D.alvo==='zona'){const ms=vivo(e);al=al.filter(a=>ms.some(m=>DH(a,m)<=1)).slice(0,6)}for(const a of al)testa(c=>R.usarHabilidade(c,'jogador',h,a,rnd),['h',h,a])}
-  if(!df)testa(c=>R.usarDefesa(c,'jogador'),['d']);
+  if(!df&&process.env.GUARDA)testa(c=>R.usarDefesa(c,'jogador'),['d']); // o jogo não tem botão de guarda
   sd=g;if(ac){const d0=e.stats.danoCausado,v0=j.vida;if(ac[0]==='d'){R.usarDefesa(e,'jogador');df=1}else{if(conta){const n=nome+ac[1];uso[n]=(uso[n]||0)+1}R.usarHabilidade(e,'jogador',ac[1],ac[2],rnd)}j.ameaca=(j.ameaca||0)+Math.max(0,e.stats.danoCausado-d0)+Math.max(0,j.vida-v0)*.5;continue}
   // golpe avisado: sai da área marcada antes de passar a vez
   const mk=c=>vivo(e).some(m=>marcada(m,c));if(!cego&&mk(j)){const l=[...R.alcancaveis(e,j).keys()].map(k=>{const [x,y]=k.split(',').map(Number);return{x,y}}).filter(c=>!mk(c)).sort((a,b)=>DH(a,j)-DH(b,j));if(l[0]&&!R.mover(e,'jogador',l[0]).erro)continue}
