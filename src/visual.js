@@ -21,7 +21,7 @@ const VISUAL = (() => {
   function iniciarWorker() {
     if (worker || typeof Worker === 'undefined') return worker;
     try {
-      worker = new Worker('src/boneco-worker.js?v=b155');
+      worker = new Worker('src/boneco-worker.js?v=b156');
       worker.onmessage = (ev) => {
         const e = espera.get(ev.data.id); if (!e) return;
         if (ev.data.parcial) { e.parcial && e.parcial(ev.data); return; }
@@ -164,7 +164,8 @@ const VISUAL = (() => {
       s.visual.chave = k;
       s.setTexture(k).setOrigin(0.5, ORIGEM_Y).setScale(ESCALA);
       aplicar(s);
-      cena.tweens.add({ targets: s, alpha: 1, duration: 180 });
+      // contador solto: se o boneco anda nesse instante, o jogo corta as animações dele, e ele ficava invisível o resto da luta
+      cena.tweens.addCounter({ from: s.alpha, to: 1, duration: 180, onUpdate: (t) => { if (s.scene) s.setAlpha(t.getValue()); } });
     });
     return s;
   }

@@ -557,10 +557,25 @@ for(const f of fs.readdirSync('src').filter(f=>f.endsWith('.js')))
   assert.equal(M.at(-1).nv,60);
   assert.ok(R.missaoEmFoco(R.normalizar({nome:'x',classe:'lamina',nivel:50,matizes:{},estado_servidor:{ramo:'A',missoes:{feitas:{despertar_sub1:true}}}})).nv>=44,'Nv 50 vê missão de iniciante');
   for(const e of M.flatMap(m=>m.etapas||[m]))if(e.vale)assert.ok([...vivos].some(t=>e.vale(R.MONSTROS[t])),'nada serve para '+(e.txt||e.nome));
-  // trancada até o nível: antes dele nada conta, nem dá para resgatar com progresso antigo
+  // trancada até o nível: antes dele não dá para resgatar, nem com progresso antigo
   const novo=(nivel,prog={},feitas={})=>R.normalizar({nome:'x',classe:'lamina',nivel,matizes:{},inventario:{},equipados:{},estado_servidor:{missoes:{prog,feitas}}});
   for(const m of M){const q=novo(m.nv-1||1,{[m.chave||m.id]:999});if(m.nv>1){assert.ok(R.resgatarMissao(q,m.id).erro,m.id+' resgatou antes do nível');assert.ok(!R.progressoMissao(q,m).pronta)}}
   for(let n=1;n<=60;n++){const g=R.missoesPorGrupo(novo(n));assert.equal(g.abertas.length+g.trancadas.length+g.feitas.length,M.length);assert.ok(g.abertas.every(x=>x.m.nv<=n)&&g.trancadas.every(x=>x.m.nv>n));assert.ok(M.some(m=>m.nv===n),'sem missão no Nv '+n)}
+  { // o Borrão vencido no Nv 1 entra na missão que abre no Nv 3 (e só paga no 3); a missão alta e as provas da subclasse começam quando abrem
+    const q=novo(1),b=M.find(m=>m.id==='caca_borroes');for(let i=0;i<3;i++)R.registrarProgressoMissao(q,'matar',{tipo:'borrao'});
+    assert.equal(R.progressoMissao(q,b).atual,3);assert.ok(!R.progressoMissao(q,b).pronta&&R.progressoMissao(q,b).jaConta&&R.resgatarMissao(q,b.id).erro);q.nivel=3;assert.ok(R.progressoMissao(q,b).pronta&&!R.resgatarMissao(q,b.id).erro);
+    for(const m of M.filter(m=>m.nv>15&&(m.etapas||[m])[0].tipos)){const p=novo(m.nv-1);R.registrarProgressoMissao(p,'matar',{tipo:(m.etapas||[m])[0].tipos[0]});assert.equal(R.progressoMissao(p,m).atual,0,m.id+' contou antes de abrir')}
+  }
+  // o que o texto promete, conta: toda versão do bicho pedido que mora na região citada, ou o texto (ou o aviso do cartão) diz de que nível em diante
+  {const esp=t=>R.MONSTROS[t].conta||t,nomes=vm.runInContext('Object.fromEntries(Object.entries(ZONAS).filter(([k,z])=>!z.dungeon).map(([k,z])=>[k,z.nome]))',ctx);
+  for(const m of M)for(const e of m.etapas||[m]){if(!e.tipos)continue;const txt=(e.txt||m.desc)+' '+(e.onde||''),piso=R.pisoDaMissao(e,m.nv);
+    for(const t of Object.keys(R.MONSTROS).filter(t=>e.tipos.some(x=>esp(x)===esp(t)))){const vale=R.valeParaMissao(e,'matar',t,m.nv);
+      assert.ok(vale||piso||/(Nv|nível) \d/.test(txt),m.id+': '+t+' não conta e nada avisa');if(piso)assert.equal(vale,R.MONSTROS[t].nivel>=piso,m.id+': '+t+' desmente o aviso');}
+    for(const [z,n] of Object.entries(nomes))if(txt.includes(n)){const l=ctx.z[z].monstros.filter(x=>e.tipos.some(q=>esp(q)===esp(x.tipo)));
+      if(!/(Nv|nível) \d/.test(txt))assert.ok(l.every(x=>R.valeParaMissao(e,'matar',x.tipo,m.nv)||R.MONSTROS[x.tipo].nivel<piso),m.id+' deixa de fora bicho de '+n);}}
+  for(const t in R.MONSTROS)assert.ok(!/(\S+) \1$/.test(R.MONSTROS[t].nome),'nome repetido: '+R.MONSTROS[t].nome);
+  // nome de monstro citado em missão existe mesmo no jogo
+  for(const x of ['Alfa Cinzento','Corvo Ancião','Espectro da Maré','Colosso de Brasa','Leviatã de Geada','Guardião do Sol'])assert.ok(!M.some(m=>JSON.stringify(m).includes(x)),'missão cita '+x);}
   // cada missão, feita do começo ao fim, na ordem, fica pronta e paga uma vez só
   const alvoDe=(e)=>e.tipos?e.tipos[0]:e.vale?[...vivos].find(t=>e.vale(R.MONSTROS[t])):null;
   for(const m of M.filter(m=>!['equipados','nivel'].includes(m.tipo)&&m.id!=='despertar_sub2_nv50')){const q=novo(m.nv);
@@ -688,7 +703,7 @@ for(const f of fs.readdirSync('src').filter(f=>f.endsWith('.js')))
   }
   // as missões continuam possíveis, e a versão mais forte do mesmo chefe também conta
   for(const [z,f,t] of [['fornalha',2,'senhor_brasa'],['cripta',2,'arauto'],['santuario',2,'senhora_mare'],['cidadela_sol',3,'arconte_solar'],['abismo_vesp',3,'lorde_crepusculo'],['nucleo_cinzento',5,'vigia_nucleo']])assert.equal(D.povoDaDungeon(z,f).chefe,t);
-  assert.equal(M.lorde_crepusculo_n39.conta,'lorde_crepusculo');assert.equal(M.lorde_crepusculo_n10.conta,null);
+  {const L={tipos:['lorde_crepusculo']};assert.ok(R.valeParaMissao(L,'matar','lorde_crepusculo_n39',28));assert.ok(!R.valeParaMissao(L,'matar','lorde_crepusculo_n10',28));}
   // baús: trancados até cair quem guarda, um de cada por incursão, e a dungeon limpa rende mais
   const z='abismo_vesp',seed=987654321,agora=Date.now(),o={...opts,rnd:()=>.5,agora},g=D.gerarZona(z,seed),l=D.listaMonstros(g.mapa,z,seed,3),ult=l.length-1;
   const novo=()=>R.normalizar({id:crypto.randomUUID(),classe:'guardiao',nivel:28,matizes:{anil:20},inventario:{itens:[],materiais:{},pocoes:0,moedas:0}});

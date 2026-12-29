@@ -2318,8 +2318,8 @@ const REGRAS = (() => {
         const k = MOLDES[cl]?.[nivel] || (([chave, m]) => ({ chave, m, ouro: MOEDAS_MONSTRO[chave] }))(iguais.find(([, m]) => m.ia === b.ia) || iguais[0]);
         const { resCrit, tenacidade, imuneFogo, imuneSangue, imuneVeneno, imunePreso, furia, raid, minPartyRaid, tint, escala, focoDrop, variante, campo, ...forca } = k.m;
         const jeito = Object.fromEntries(['resCrit', 'tenacidade', 'imuneFogo', 'imuneSangue', 'imuneVeneno', 'imunePreso'].filter((c) => b[c] != null).map((c) => [c, b[c]]));
-        MONSTROS[id] = { ...forca, ...jeito, ...(furia ? { furia } : {}), nome: b.nome + ' ' + TITULO[f || (nivel > b.nivel ? 1 : 0)], cor: b.cor, res: { ...b.res }, chefe: b.chefe, minichefe: b.minichefe,
-          baseTipo: base, conta: nivel >= b.nivel ? base : null, molde: k.chave, tint: COR[f], cresce: 1 + f * 0.04,
+        MONSTROS[id] = { ...forca, ...jeito, ...(furia ? { furia } : {}), nome: b.nome + ' ' + (b.nome.endsWith(TITULO[f]) ? 'Menor' : TITULO[f || (nivel > b.nivel ? 1 : 0)]), cor: b.cor, res: { ...b.res }, chefe: b.chefe, minichefe: b.minichefe,
+          baseTipo: base, conta: base, molde: k.chave, tint: COR[f], cresce: 1 + f * 0.04,
           ataque: { ...k.m.ataque, nome: b.ataque.nome }, especial: k.m.especial && { ...k.m.especial, nome: b.especial?.nome || k.m.especial.nome,
             // cada chefe continua marcando o chão do jeito dele: círculo, leque, onda, coroa, chuva...
             ...(cl === 'chefe' && b.especial?.avisado ? { avisado: { ...k.m.especial.avisado, forma: b.especial.avisado.forma, raio: b.especial.avisado.raio, furia: b.especial.avisado.furia } } : {}) } };
@@ -2539,11 +2539,12 @@ const REGRAS = (() => {
     const bonusRedSub = pas.baluarte ? 0.12 : 0;
     const multCuraSub = (pas.clerigo ? 1.25 : 1) * (pas.sumoArcanista ? 1.15 : 1);
     const multEscSub = (pas.baluarte ? 1.15 : 1) * (pas.clerigo ? 1.25 : 1) * (pas.sumoArcanista ? 1.15 : 1);
-    const enBaseMelee = (p.classe === 'guardiao' || p.classe === 'lamina') ? 9 : 10;
+    // quem luta de perto gasta energia andando até o alvo, então começa com 1 a mais que quem luta de longe
+    const enBase = (p.classe === 'guardiao' || p.classe === 'lamina') ? 11 : 10;
     const redMax = p.classe === 'guardiao' ? 0.55 : 0.48;
     return {
       vidaMax: Math.round(vida),
-      energiaMax: enBaseMelee + energiaPorNivel(p.nivel) + ((pas.arcanista || pas.sumoArcanista) ? 1 : 0) + (eq.energia || 0),
+      energiaMax: enBase + energiaPorNivel(p.nivel) + ((pas.arcanista || pas.sumoArcanista) ? 1 : 0) + (eq.energia || 0),
       multNivel,
       multDano: multNivel + eq.dano + bonusDanoSub,
       danoEquip: eq.dano,
@@ -4116,7 +4117,7 @@ const REGRAS = (() => {
   ];
 
   // ---------- Missões guiadas (Provas de Prisma — salvas em estado_servidor.missoes) ----------
-  // nv: a missão só abre nesse nível. Antes dele, nada conta e não dá para resgatar. O XP é uma fatia da barra daquele nível, igual para
+  // nv: a missão só abre nesse nível, e antes dele não dá para resgatar. Até a do Nv 15, a conta começa 2 níveis antes; daí em diante, só quando abre. O XP é uma fatia da barra daquele nível, igual para
   // missões do mesmo tipo e que diminui aos poucos, sem degrau. Comum: 8% até o Nv 9, 5% no 20, 3,5% no 30 e 2% no 45. Chefe: uma vez e meia a comum.
   // Principal: 22% até o Nv 22, 13% no 30 e 6% no 45. Do 45 em diante a principal paga de 3% a 6% e a comum menos de 2%, para missão não substituir a caça.
   const MISSOES = [
@@ -4126,18 +4127,18 @@ const REGRAS = (() => {
     { id: 'vestir_conjunto', nv: 1, nome: 'Armado para o Cinza',       desc: 'Vista pelo menos 3 equipamentos ao mesmo tempo na bolsa.',      tipo: 'equipados', meta: 3,  rec: { xp: 90,  moedas: 60,  pocoes: 2 } },
     { id: 'asas_fuligem', nv: 2, nome: 'Asas na Fuligem', desc: 'Derrote 6 Corvos das Cinzas na Clareira ou no Bosque das Cinzas.', tipo: 'matarTipo', tipos: ['corvo_cinza'], meta: 6, rec: { xp: 15, moedas: 15, pocoes: 1 } },
     { id: 'tampa_entreaberta', nv: 2, nome: 'Tampa Entreaberta', desc: 'Abra 1 baú que aparece pelo mapa.', tipo: 'bau', meta: 1, rec: { xp: 15, moedas: 15, pocoes: 1 } },
-    { id: 'caca_borroes', nv: 3, nome: 'Fome de Cor',               desc: 'Derrote 3 Borrões, Lobos Desbotados ou Desbotados Grandes.',    tipo: 'matarTipo', tipos: ['borrao', 'lobo_desbotado', 'grande', 'espectro_tinta'], meta: 3, rec: { xp: 120, moedas: 80 } },
+    { id: 'caca_borroes', nv: 3, nome: 'Fome de Cor',               desc: 'Derrote 3 Borrões, Lobos Desbotados, Desbotados Grandes ou Espectros de Tinta.', tipo: 'matarTipo', tipos: ['borrao', 'lobo_desbotado', 'grande', 'espectro_tinta'], meta: 3, rec: { xp: 120, moedas: 80 } },
     { id: 'fome_margem', nv: 3, nome: 'Fome na Margem', desc: 'Derrote 6 Borrões na Margem Anil ou na Clareira.', tipo: 'matarTipo', tipos: ['borrao'], meta: 6, rec: { xp: 20, moedas: 25, pocoes: 1 } },
     { id: 'matilha_sem_cor', nv: 4, nome: 'Matilha sem Cor', desc: 'Derrote 8 Lobos Desbotados.', tipo: 'matarTipo', tipos: ['lobo_desbotado'], meta: 8, rec: { xp: 25, moedas: 30, pocoes: 1 } },
     { id: 'bolsos_minerio', nv: 4, nome: 'Bolsos de Minério', desc: 'Minere 6 veios de minério.', tipo: 'minerar', meta: 6, rec: { xp: 25, moedas: 30, pocoes: 1 } },
-    { id: 'prova_cidades', nv: 5, nome: 'As Quatro Cidades',         desc: 'Derrote 5 monstros nas cidades das cores.',                     tipo: 'matarTipo', tipos: ['salamandra', 'cao_brasa', 'golem_brasa', 'mariposa', 'falcao_solar', 'sentinela', 'caranguejo', 'espirito', 'serpente_gelo', 'sombra', 'cogumelo_esporo', 'aranha'], meta: 5, rec: { xp: 210, moedas: 140, pocoes: 3 } },
+    { id: 'prova_cidades', nv: 5, nome: 'As Quatro Cidades',         desc: 'Derrote 5 monstros nas cidades das cores.',                     tipo: 'matarTipo', tipos: ['salamandra', 'cao_brasa', 'golem_brasa', 'colosso_brasa', 'mariposa', 'falcao_solar', 'sentinela', 'cavaleiro_solar', 'guardiao_sol', 'caranguejo', 'espirito', 'serpente_gelo', 'leviata_geada', 'sombra', 'cogumelo_esporo', 'aranha', 'tecelao_sombrio', 'viuva_eclipse', 'coruja_penumbra', 'sapo_devorador'], meta: 5, rec: { xp: 210, moedas: 140, pocoes: 3 } },
     { id: 'mestre_forja', nv: 5, nome: 'Aprimorando o Aço',         desc: 'Aprimore 1 equipamento (+1 ou mais) em uma oficina.',           tipo: 'aprimorar', meta: 1,  rec: { xp: 130,  moedas: 90 } },
     { id: 'rabo_brasa', nv: 5, nome: 'Rabo de Brasa', desc: 'Derrote 6 Salamandras de cinza em Brasaforte.', tipo: 'matarTipo', tipos: ['salamandra'], meta: 6, rec: { xp: 30, moedas: 40, pocoes: 1 } },
     { id: 'tinta_viva', nv: 6, nome: 'Tinta Viva', desc: 'Derrote 9 Espectros de Tinta no Bosque ou na Margem.', tipo: 'matarTipo', tipos: ['espectro_tinta'], meta: 9, rec: { xp: 40, moedas: 50, pocoes: 1 } },
-    { id: 'fim_da_trilha', nv: 6, nome: 'Fim da Trilha', desc: 'Derrote 8 criaturas cinzas Ferozes (Nv 7 ou maior) na Mata Profunda, no Bosque das Cinzas, ou no Estuário Cinza, na Margem Anil.', tipo: 'matarTipo', tipos: ['lobo_desbotado_n7', 'grande_n7', 'borrao_n7', 'espectro_tinta_n9', 'grande_n9'], meta: 8, rec: { xp: 40, moedas: 50, pocoes: 1 } },
+    { id: 'fim_da_trilha', nv: 6, nome: 'Fim da Trilha', desc: 'Derrote 8 criaturas cinzas (Nv 7 ou maior) na Mata Profunda, no Bosque das Cinzas, ou no Estuário Cinza, na Margem Anil.', tipo: 'matarTipo', tipos: ['lobo_desbotado_n7', 'grande_n7', 'borrao_n7', 'espectro_tinta_n9', 'grande_n9', 'corvo_ancio', 'espectro_mare'], meta: 8, rec: { xp: 40, moedas: 50, pocoes: 1 } },
     { id: 'focinho_chamas', nv: 7, nome: 'Focinho em Chamas', desc: 'Derrote 9 Cães de brasa em Brasaforte.', tipo: 'matarTipo', tipos: ['cao_brasa'], meta: 9, rec: { xp: 50, moedas: 60, pocoes: 1 } },
     { id: 'aprendiz_bancada', nv: 7, nome: 'Aprendiz de Bancada', desc: 'Produza 3 equipamentos nas oficinas.', tipo: 'forjar', meta: 3, rec: { xp: 50, moedas: 60, pocoes: 1 } },
-    { id: 'vigias_cinza', nv: 8, nome: 'Os Vigias do Cinza', desc: 'Derrote 2 minichefes que rondam as primeiras regiões: Alfa Cinzento, Corvo Ancião, Espectro da Maré ou Colosso de Brasa (Nv 6–11).', tipo: 'matarTipo', tipos: ['alfa_cinzento', 'corvo_ancio', 'espectro_mare', 'colosso_brasa'], meta: 2, rec: { xp: 180, moedas: 180, pocoes: 3 } },
+    { id: 'vigias_cinza', nv: 8, nome: 'Os Vigias do Cinza', desc: 'Derrote 2 minichefes que rondam as primeiras regiões: Alfa Desbotado, Corvo Ancestral, Espectro da Margem ou Bruto de Magma (Nv 6–11).', tipo: 'matarTipo', tipos: ['alfa_cinzento', 'corvo_ancio', 'espectro_mare', 'colosso_brasa'], meta: 2, rec: { xp: 180, moedas: 180, pocoes: 3 } },
     { id: 'veia_basalto', nv: 8, nome: 'Veia de Basalto', desc: 'Minere 12 veios de minério.', tipo: 'minerar', meta: 12, rec: { xp: 65, moedas: 70, pocoes: 1 } },
     { id: 'golens_basalto', nv: 9, nome: 'Pedra que Queima', desc: 'Derrote 11 Golens de Basalto em Brasaforte.', tipo: 'matarTipo', tipos: ['golem_brasa'], meta: 11, rec: { xp: 80, moedas: 80, pocoes: 1 } },
     { id: 'primeiro_tesouro', nv: 9, nome: 'Tesouro Guardado', desc: 'Abra 1 baú dentro de uma dungeon.', tipo: 'bauDungeon', meta: 1, rec: { xp: 80, moedas: 80, pocoes: 1 } },
@@ -4183,7 +4184,7 @@ const REGRAS = (() => {
     { id: 'mare_alta', nv: 19, nome: 'Maré Alta', desc: 'Derrote 14 criaturas do gelo (Nv 17 ou maior) no Abismo Gelado, a sudoeste de Maré Funda.', tipo: 'matarTipo', tipos: ['caranguejo_n17', 'serpente_gelo_n19', 'caranguejo_n20'], meta: 14, rec: { xp: 300, moedas: 220, pocoes: 2 } },
     { id: 'despertar_sub1', chave: 'prova1_etapas', nv: 20, nome: 'Prova da 1ª Subclasse', desc: 'Três etapas, uma de cada vez. Só conta o que você derrotar a partir do nível 20. No fim, você escolhe sua subclasse, e a escolha é para sempre.', tipo: 'provas', meta: 15, etapas: [
       { txt: 'Derrote 12 monstros de nível 18 ou maior', onde: 'Solária, Vespéria ou dungeons', meta: 12, vale: (m) => m.nivel >= 18 },
-      { txt: 'Derrote 2 minichefes de nível 15 ou maior', onde: 'Guardião do Sol em Solária, Leviatã de Geada em Maré Funda ou a sala da guarda de uma dungeon', meta: 2, vale: (m) => !!m.minichefe && m.nivel >= 15 },
+      { txt: 'Derrote 2 minichefes de nível 15 ou maior', onde: 'Guardião Dourado em Solária, Serpente Abissal em Maré Funda ou a sala da guarda de uma dungeon', meta: 2, vale: (m) => !!m.minichefe && m.nivel >= 15 },
       { txt: 'Derrote o chefe de uma dungeon, nível 16 ou maior', onde: 'faixa Nv 10–19 do Santuário, da Cidadela ou da Fenda, ou qualquer faixa acima', meta: 1, vale: (m) => !!m.chefe && !m.raid && m.nivel >= 16 },
     ], rec: { xp: 1400, moedas: 500, pocoes: 6 } },
     { id: 'cavaleiros_solares', nv: 20, nome: 'Juramento Dourado', desc: 'Duas etapas, uma de cada vez.', tipo: 'etapas', chave: 'cavaleiros_solares_et', meta: 15, etapas: [
@@ -4222,9 +4223,9 @@ const REGRAS = (() => {
     { id: 'viuvas_crepusculo', nv: 26, nome: 'A Viúva', desc: 'Derrote 4 Viúvas do Crepúsculo em Vespéria.', tipo: 'matarTipo', tipos: ['viuva_eclipse'], meta: 4, rec: { xp: 870, moedas: 500, pocoes: 2 } },
     { id: 'hidras_fenda', nv: 27, nome: 'Muitas Cabeças', desc: 'Derrote 3 Hidras de Esporos na Fenda de Vespéria, faixa Nv 20–29.', tipo: 'matarTipo', tipos: ['hidra_esporos'], meta: 3, rec: { xp: 960, moedas: 530, pocoes: 2 } },
     { id: 'cofres_antigos', nv: 27, nome: 'Cofres Antigos', desc: 'Abra 10 baús dentro de dungeons.', tipo: 'bauDungeon', meta: 10, rec: { xp: 640, moedas: 380, pocoes: 2 } },
-    { id: 'pe_da_serra', nv: 27, nome: 'Ao Pé da Serra', desc: 'Derrote 17 criaturas de cristal (Nv 25 a 29) no Desfiladeiro das Gárgulas, a sudoeste da Serra do Prisma.', tipo: 'matarTipo', tipos: ['gargula_prisma_n25', 'carneiro_cristal_n25', 'gargula_prisma_n28', 'carneiro_cristal_n28', 'escorpiao_quartzo_n29'], meta: 17, rec: { xp: 640, moedas: 380, pocoes: 2 } },
+    { id: 'pe_da_serra', nv: 27, nome: 'Ao Pé da Serra', desc: 'Derrote 17 Gárgulas, Carneiros ou Escorpiões (Nv 25 ou maior) na Serra do Prisma. Os mais fracos ficam no Desfiladeiro das Gárgulas, a sudoeste.', tipo: 'matarTipo', tipos: ['gargula_prisma_n25', 'carneiro_cristal_n25', 'gargula_prisma_n28', 'carneiro_cristal_n28', 'escorpiao_quartzo_n29'], meta: 17, rec: { xp: 640, moedas: 380, pocoes: 2 } },
     { id: 'lorde_fenda', nv: 28, nome: 'Fim do Crepúsculo', desc: 'Três etapas, uma de cada vez.', tipo: 'etapas', chave: 'lorde_fenda_et', antes: ['lorde_fenda', 1], meta: 18, etapas: [
-      { txt: 'Derrote 16 criaturas de Vespéria', onde: 'Vespéria ou Fenda de Vespéria', meta: 16, tipos: ['sombra', 'cogumelo_esporo', 'aranha', 'tecelao_sombrio'] },
+      { txt: 'Derrote 16 criaturas de Vespéria', onde: 'Vespéria ou Fenda de Vespéria', meta: 16, tipos: ['sombra', 'cogumelo_esporo', 'aranha', 'tecelao_sombrio', 'coruja_penumbra', 'sapo_devorador', 'viuva_eclipse', 'hidra_esporos'] },
       { txt: 'Derrote 1 Hidra de Esporos', onde: 'Fenda de Vespéria, faixa Nv 20–29', meta: 1, tipos: ['hidra_esporos'] },
       { txt: 'Derrote o Lorde do Crepúsculo', onde: 'no fundo da mesma dungeon', meta: 1, tipos: ['lorde_crepusculo'] },
     ], rec: { xp: 2950, moedas: 900, pocoes: 8 } },
@@ -4243,7 +4244,7 @@ const REGRAS = (() => {
     { id: 'zenkar_q', nv: 30, nome: 'O Escaravelho do Sol', desc: 'Derrote o chefão Zenkar em Solária. Feito para 4 jogadores. Veja os horários no Mapa.', tipo: 'matarTipo', tipos: ['chefao_solaria'], meta: 1, rec: { xp: 1250, moedas: 630, pocoes: 4 } },
     { id: 'contratos_ilsa', nv: 30, nome: 'Palavra de Ilsa', desc: 'Receba o prêmio de 5 missões do dia.', tipo: 'contrato', meta: 5, rec: { xp: 840, moedas: 450, pocoes: 4 } },
     { id: 'conquista_serra', nv: 31, nome: 'Guardiões do Prisma', desc: 'Três etapas, uma de cada vez.', tipo: 'etapas', chave: 'conquista_serra_et', antes: ['conquista_serra', 8], meta: 23, etapas: [
-      { txt: 'Derrote 18 monstros da Serra do Prisma', onde: 'Serra do Prisma', meta: 18, tipos: ['gargula_prisma', 'carneiro_cristal', 'tita_cristal', 'escorpiao_quartzo', 'quimera_cores'] },
+      { txt: 'Derrote 18 monstros da Serra do Prisma', onde: 'Serra do Prisma', meta: 18, tipos: ['gargula_prisma', 'carneiro_cristal', 'tita_cristal', 'escorpiao_quartzo', 'quimera_cores', 'cacador_cinzento', 'monge_vazio', 'andarilho_vidro', 'gargula_prisma_elite', 'tita_cristal_elite'] },
       { txt: 'Abra 3 baús de dungeon', onde: 'a câmara do tesouro e o chefe deixam um cada', meta: 3, tipo: 'bauDungeon' },
       { txt: 'Derrote 2 minichefes de nível 30 ou maior', onde: 'no mundo ou na sala da guarda de uma dungeon', meta: 2, vale: (m) => !!m.minichefe && m.nivel >= 30 },
     ], rec: { xp: 3550, moedas: 1400, pocoes: 8 } },
@@ -4269,7 +4270,7 @@ const REGRAS = (() => {
     ], rec: { xp: 1300, moedas: 580, pocoes: 4 } },
     { id: 'oito_contratos', nv: 35, nome: 'Cliente Antigo de Ilsa', desc: 'Receba o prêmio de 8 missões do dia.', tipo: 'contrato', meta: 8, rec: { xp: 1300, moedas: 580, pocoes: 4 } },
     { id: 'cristal_vivo', nv: 36, nome: 'Cristal Vivo', desc: 'Três etapas, uma de cada vez.', tipo: 'etapas', chave: 'cristal_vivo_et', antes: ['cristal_vivo', 10], meta: 36, etapas: [
-      { txt: 'Derrote 20 Titãs, Escorpiões ou Quimeras', onde: 'Serra do Prisma', meta: 20, tipos: ['tita_cristal', 'escorpiao_quartzo', 'quimera_cores', 'andarilho_vidro'] },
+      { txt: 'Derrote 20 Titãs, Escorpiões, Quimeras ou Andarilhos', onde: 'Serra do Prisma', meta: 20, tipos: ['tita_cristal', 'escorpiao_quartzo', 'quimera_cores', 'andarilho_vidro'] },
       { txt: 'Minere 15 veios de minério', onde: 'qualquer região', meta: 15, tipo: 'minerar' },
       { txt: 'Derrote 1 chefe de dungeon de nível 35 ou maior', onde: 'no fundo de qualquer dungeon desse nível', meta: 1, vale: (m) => !!m.chefe && !m.raid && !m.variante && m.nivel >= 35 },
     ], rec: { xp: 4950, moedas: 1500, pocoes: 8 } },
@@ -4315,7 +4316,7 @@ const REGRAS = (() => {
       { txt: 'Derrote a Matriarca do Prisma', onde: 'Serra do Prisma', meta: 1, tipos: ['mae_prisma'] },
     ], rec: { xp: 8150, moedas: 2000, pocoes: 10 } },
     { id: 'silencio_picos', nv: 45, nome: 'O Som que Sumiu', desc: 'Três etapas, uma de cada vez.', tipo: 'etapas', chave: 'silencio_picos_et', antes: ['silencio_picos', 10], meta: 40, etapas: [
-      { txt: 'Derrote 30 monstros dos Picos do Silêncio', onde: 'Picos do Silêncio', meta: 30, tipos: ['lince_neve', 'gigante_nevasca', 'carpideira_gelo', 'mamute_ancestral'] },
+      { txt: 'Derrote 30 monstros dos Picos do Silêncio', onde: 'Picos do Silêncio', meta: 30, tipos: ['lince_neve', 'gigante_nevasca', 'carpideira_gelo', 'mamute_ancestral', 'cavaleiro_congelado', 'tita_cristal_elite'] },
       { txt: 'Abra 8 baús do mapa', onde: 'aparecem de tempos em tempos em cada região', meta: 8, tipo: 'bau' },
       { txt: 'Derrote 2 Caçadores do Cinzento Eclipse', onde: 'Picos do Silêncio ou Serra do Prisma', meta: 2, tipos: ['cacador_cinzento_elite'] },
     ], rec: { xp: 8600, moedas: 2000, pocoes: 10 } },
@@ -4331,7 +4332,7 @@ const REGRAS = (() => {
       { txt: 'Minere 20 veios de minério', onde: 'qualquer região', meta: 20, tipo: 'minerar' },
       { txt: 'Derrote 2 chefes de dungeon de nível 45 ou maior', onde: 'no fundo de qualquer dungeon desse nível', meta: 2, vale: (m) => !!m.chefe && !m.raid && !m.variante && m.nivel >= 45 },
     ], rec: { xp: 3450, moedas: 940, pocoes: 5 } },
-    { id: 'borda_astral', nv: 47, nome: 'A Borda Astral', desc: 'Derrote 30 criaturas astrais (Nv 46 a 49) no Céu Partido, a nordeste do Planalto Astral.', tipo: 'matarTipo', tipos: ['arauto_astral_n46', 'serpente_astral_n47', 'colosso_prisma_n49'], meta: 30, rec: { xp: 3450, moedas: 940, pocoes: 5 } },
+    { id: 'borda_astral', nv: 47, nome: 'A Borda Astral', desc: 'Derrote 30 criaturas do Planalto Astral (Nv 46 ou maior). As mais fracas ficam no Céu Partido, a nordeste.', tipo: 'matarTipo', tipos: ['arauto_astral_n46', 'serpente_astral_n47', 'colosso_prisma_n49', 'quimera_astral', 'errante_astral', 'sentinela_astral_elite', 'quimera_abissal_elite'], meta: 30, rec: { xp: 3450, moedas: 940, pocoes: 5 } },
     { id: 'tronos_altos', nv: 48, nome: 'Tronos Altos', desc: 'Derrote 6 chefes de dungeon de nível 45 ou maior.', tipo: 'matarVale', vale: (m) => !!m.chefe && !m.raid && !m.variante && m.nivel >= 45, meta: 6, rec: { xp: 5600, moedas: 1370, pocoes: 5 } },
     { id: 'dez_contratos', nv: 48, nome: 'A Confiança de Ilsa', desc: 'Receba o prêmio de 12 missões do dia.', tipo: 'contrato', meta: 12, rec: { xp: 3800, moedas: 980, pocoes: 5 } },
     { id: 'forte_congelado', nv: 49, nome: 'O Forte Congelado', desc: 'Três etapas, uma de cada vez.', tipo: 'etapas', chave: 'forte_congelado_et', antes: ['forte_congelado', 6], meta: 44, etapas: [
@@ -4345,7 +4346,7 @@ const REGRAS = (() => {
       { txt: 'Derrote 2 chefes de dungeon de nível 50 ou maior', onde: 'Coração do Cinzento, Bastilha, Claustro ou Arsenal', meta: 2, vale: (m) => !!m.chefe && !m.raid && m.nivel >= 50 },
     ], rec: { xp: 9400, moedas: 2000, pocoes: 10 } },
     { id: 'vigia_nucleo_q', nv: 50, nome: 'Quem Guarda o Vazio', desc: 'Três etapas, uma de cada vez.', tipo: 'etapas', chave: 'vigia_nucleo_q_et', antes: ['vigia_nucleo_q', 1], meta: 36, etapas: [
-      { txt: 'Derrote 32 monstros do frio e do vazio', onde: 'Coração do Cinzento, Picos do Silêncio ou Serra do Prisma', meta: 32, tipos: ['gigante_nevasca', 'mamute_ancestral', 'cavaleiro_congelado', 'monge_vazio'] },
+      { txt: 'Derrote 32 monstros dos Picos do Silêncio ou Monges sem Cor', onde: 'Picos do Silêncio, Serra do Prisma ou Coração do Cinzento', meta: 32, tipos: ['gigante_nevasca', 'mamute_ancestral', 'cavaleiro_congelado', 'monge_vazio', 'lince_neve', 'carpideira_gelo', 'tita_cristal_elite'] },
       { txt: 'Derrote 3 Titãs de Cristal Antigos', onde: 'Coração do Cinzento ou Serra do Prisma', meta: 3, tipos: ['tita_cristal_elite'] },
       { txt: 'Derrote o Vigia do Núcleo', onde: 'Coração do Cinzento, faixa Nv 40–50', meta: 1, tipos: ['vigia_nucleo'] },
     ], rec: { xp: 10300, moedas: 2600, pocoes: 10 } },
@@ -4353,7 +4354,7 @@ const REGRAS = (() => {
     { id: 'astreon_q', nv: 50, nome: 'O Cervo das Estrelas', desc: 'Derrote o chefão Astreon no Planalto Astral. Feito para 4 jogadores. Veja os horários no Mapa.', tipo: 'matarTipo', tipos: ['chefao_planalto'], meta: 1, rec: { xp: 6000, moedas: 1470, pocoes: 5 } },
     { id: 'vorgath_q', nv: 50, nome: 'O Dragão de Ossos', desc: 'Derrote o chefão Vorgath em Vespéria. Feito para 4 jogadores. Veja os horários no Mapa.', tipo: 'matarTipo', tipos: ['chefao_vesperia'], meta: 1, rec: { xp: 6000, moedas: 1470, pocoes: 5 } },
     { id: 'conquista_astral', nv: 51, nome: 'Vanguarda Astral', desc: 'Três etapas, uma de cada vez.', tipo: 'etapas', chave: 'conquista_astral_et', antes: ['conquista_astral', 10], meta: 46, etapas: [
-      { txt: 'Derrote 40 monstros do Planalto Astral', onde: 'Planalto Astral', meta: 40, tipos: ['arauto_astral', 'colosso_prisma', 'serpente_astral', 'quimera_astral'] },
+      { txt: 'Derrote 40 monstros do Planalto Astral', onde: 'Planalto Astral', meta: 40, tipos: ['arauto_astral', 'colosso_prisma', 'serpente_astral', 'quimera_astral', 'errante_astral', 'sentinela_astral_elite', 'quimera_abissal_elite'] },
       { txt: 'Derrote 4 minichefes de nível 50 ou maior', onde: 'no mundo ou na sala da guarda de uma dungeon', meta: 4, vale: (m) => !!m.minichefe && m.nivel >= 50 },
       { txt: 'Derrote 2 chefes de dungeon de nível 50 ou maior', onde: 'no fundo de qualquer dungeon desse nível', meta: 2, vale: (m) => !!m.chefe && !m.raid && !m.variante && m.nivel >= 50 },
     ], rec: { xp: 10400, moedas: 2600, pocoes: 10 } },
@@ -4367,7 +4368,7 @@ const REGRAS = (() => {
       { txt: 'Minere 25 veios de minério', onde: 'qualquer região', meta: 25, tipo: 'minerar' },
       { txt: 'Derrote 2 chefes de dungeon de nível 50 ou maior', onde: 'no fundo de qualquer dungeon desse nível', meta: 2, vale: (m) => !!m.chefe && !m.raid && !m.variante && m.nivel >= 50 },
     ], rec: { xp: 5000, moedas: 1120, pocoes: 5 } },
-    { id: 'beira_eclipse', nv: 52, nome: 'À Beira do Eclipse', desc: 'Derrote 38 criaturas do eclipse (Nv 51 a 54) no oeste da Fronteira do Eclipse.', tipo: 'matarTipo', tipos: ['espectro_eclipse_n51', 'executor_cinza_n52', 'draco_crepusculo_n53', 'ceifador_vazio_n54'], meta: 38, rec: { xp: 5000, moedas: 1120, pocoes: 5 } },
+    { id: 'beira_eclipse', nv: 52, nome: 'À Beira do Eclipse', desc: 'Derrote 38 criaturas da Fronteira do Eclipse (Nv 51 ou maior). As mais fracas ficam no oeste.', tipo: 'matarTipo', tipos: ['espectro_eclipse_n51', 'executor_cinza_n52', 'draco_crepusculo_n53', 'ceifador_vazio_n54', 'serafim_caido', 'espreita_eclipse', 'quimera_abissal_elite', 'inquisidor_eclipse_elite'], meta: 38, rec: { xp: 5000, moedas: 1120, pocoes: 5 } },
     { id: 'serpentes_astrais', nv: 53, nome: 'Rio de Estrelas', desc: 'Três etapas, uma de cada vez.', tipo: 'etapas', chave: 'serpentes_astrais_et', meta: 56, etapas: [
       { txt: 'Derrote 38 Serpentes Astrais', onde: 'Planalto Astral', meta: 38, tipos: ['serpente_astral'] },
       { txt: 'Derrote 15 Arautos Astrais', onde: 'Planalto Astral', meta: 15, tipos: ['arauto_astral'] },
@@ -4397,7 +4398,7 @@ const REGRAS = (() => {
       { txt: 'Abra 6 baús de dungeon', onde: 'a câmara do tesouro e o chefe deixam um cada', meta: 6, tipo: 'bauDungeon' },
       { txt: 'Derrote 3 Hidras Abissais Prismáticas', onde: 'Fronteira do Eclipse ou Planalto Astral', meta: 3, tipos: ['quimera_abissal_elite'] },
     ], rec: { xp: 16000, moedas: 3800, pocoes: 12 } },
-    { id: 'astros_antigos', nv: 57, nome: 'Astros Antigos', desc: 'Derrote 40 criaturas astrais Celestes (Nv 56 ou maior) na Fenda Estelar, a sudoeste do Planalto Astral.', tipo: 'matarTipo', tipos: ['serpente_astral_n56', 'quimera_astral_n57', 'arauto_astral_n58', 'colosso_prisma_n60'], meta: 40, rec: { xp: 8200, moedas: 1320, pocoes: 5 } },
+    { id: 'astros_antigos', nv: 57, nome: 'Astros Antigos', desc: 'Derrote 40 criaturas astrais Celestes (Nv 56 ou maior) na Fenda Estelar, a sudoeste do Planalto Astral.', tipo: 'matarTipo', tipos: ['serpente_astral_n56', 'quimera_astral_n57', 'arauto_astral_n58', 'colosso_prisma_n60', 'quimera_abissal_elite'], meta: 40, rec: { xp: 8200, moedas: 1320, pocoes: 5 } },
     { id: 'claustro_etereo', nv: 58, nome: 'Véus da Névoa', desc: 'Três etapas, uma de cada vez.', tipo: 'etapas', chave: 'claustro_etereo_et', antes: ['claustro_etereo', 1], meta: 41, etapas: [
       { txt: 'Derrote 36 Serpentes, Espectros ou Dracos', onde: 'Planalto Astral, Fronteira do Eclipse ou Claustro da Névoa', meta: 36, tipos: ['serpente_astral', 'espectro_eclipse', 'draco_crepusculo'] },
       { txt: 'Derrote 3 Hidras Abissais Prismáticas', onde: 'Fronteira do Eclipse ou Claustro da Névoa', meta: 3, tipos: ['quimera_abissal_elite'] },
@@ -4473,18 +4474,35 @@ const REGRAS = (() => {
       d.item && `${d.item.nome} (${RARIDADES[d.item.raridade].nome})`, d.runa && MATERIAIS[d.runa].nome, ...Object.entries(d.materiais || {}).map(([k, q]) => `+${q} ${MATERIAIS[k].nome}`)].filter(Boolean);
   }
 
+  // No começo (até a missão do Nv 15) a conta abre 2 níveis antes: o Borrão está na primeira região, e quem o vencia no Nv 1 ou 2 não via a missão andar.
+  const MISSAO_ANTES = 2, MISSAO_ANTES_ATE = 15;
   function podeContarMissao(p, m) {
-    if ((p.nivel || 1) < m.nv) return false;
+    if ((p.nivel || 1) < m.nv - (m.nv <= MISSAO_ANTES_ATE ? MISSAO_ANTES : 0)) return false;
     if (m.id !== 'despertar_sub2_nv50') return true;
     return temMissaoSubclasse(p, 1)
       && !!RAMOS_SUBCLASSE[p.classe]?.[p.estado_servidor?.ramo];
   }
 
   // Missão ou etapa: monstro que serve (lista ou regra) ou outra ação (minerar, forjar, aprimorar, bau, bauDungeon, contrato)
-  function valeParaMissao(o, evento, tipo) {
+  function valeParaMissao(o, evento, tipo, nv) {
     if (!o.tipos && !o.vale) return o.tipo === evento;
     const M = evento === 'matar' && MONSTROS[tipo];
-    return !!M && (o.vale ? !!o.vale(M) : o.tipos.includes(tipo) || o.tipos.includes(M.conta));
+    if (!M) return false;
+    return o.vale ? !!o.vale(M) : o.tipos.some((t) => t === tipo || (especie(t) === especie(tipo) && M.nivel >= pisoDoTipo(o, t, nv)));
+  }
+  // O mesmo bicho aparece em vários níveis ("Lince das Neves Ancestral"). Vale qualquer versão com pelo menos 75% do nível da missão, para a mais fraca
+  // da dungeon não virar atalho. Missão só de chefe, minichefe ou elite, e a que já pede um nível, só valem daquele nível para cima.
+  const especie = (t) => MONSTROS[t].conta || t;
+  function pisoDoTipo(o, t, nv) {
+    const T = MONSTROS[t];
+    return T.conta || o.tipos.every((x) => MONSTROS[x].chefe || MONSTROS[x].minichefe || MONSTROS[x].variante) ? T.nivel : Math.min(T.nivel, Math.ceil(nv * 0.75));
+  }
+  // Nível a partir do qual conta, quando existe versão mais fraca que não conta e o texto da missão ainda não diz
+  function pisoDaMissao(o, nv) {
+    if (o.piso !== undefined) return o.piso;
+    if (!o.tipos || /(Nv|nível) \d/.test((o.txt || o.desc) + ' ' + (o.onde || ''))) return (o.piso = 0);
+    const parentes = Object.keys(MONSTROS).filter((t) => o.tipos.some((x) => especie(x) === especie(t))), valem = parentes.filter((t) => valeParaMissao(o, 'matar', t, nv));
+    return (o.piso = valem.length < parentes.length ? Math.min(...valem.map((t) => MONSTROS[t].nivel)) : 0);
   }
 
   function progressoMissao(p, m) {
@@ -4508,7 +4526,7 @@ const REGRAS = (() => {
     let ini = 0;
     const etapas = m.etapas && m.etapas.map((e) => { const n = feita ? e.meta : Math.max(0, Math.min(e.meta, clamped - ini)); ini += e.meta; return { txt: e.txt, onde: e.onde, atual: n, meta: e.meta, feita: n >= e.meta }; });
     const etapa = etapas ? etapas.findIndex((e) => !e.feita) : -1;
-    return { etapas, etapa, atual: clamped, meta: m.meta, feita, pronta: !feita && clamped >= m.meta && podeContarMissao(p, m), okNivel };
+    return { etapas, etapa, atual: clamped, meta: m.meta, feita, pronta: !feita && okNivel && clamped >= m.meta && podeContarMissao(p, m), okNivel, jaConta: !okNivel && podeContarMissao(p, m) };
   }
 
   function registrarProgressoMissao(p, evento, dados = {}) {
@@ -4520,7 +4538,7 @@ const REGRAS = (() => {
     for (const m of MISSOES) {
       if (ms.feitas[m.id] || !podeContarMissao(p, m)) continue;
       const st = progressoMissao(p, m), alvo = m.etapas ? m.etapas[st.etapa] : m;
-      if (alvo && st.atual < m.meta && valeParaMissao(alvo, evento, dados.tipo)) ms.prog[m.chave || m.id] = st.atual + 1;
+      if (alvo && st.atual < m.meta && valeParaMissao(alvo, evento, dados.tipo, m.nv)) ms.prog[m.chave || m.id] = st.atual + 1;
     }
   }
 
@@ -6669,7 +6687,7 @@ const REGRAS = (() => {
     SLOTS, OFICINAS, CONJUNTOS, RECEITAS, APRIMORAMENTO_MAX, ARMAS_CLASSE, MISSOES, missaoEmFoco, missoesPorGrupo, PLANO_UP,
     xpProfissao, ganharXpProfissao, adicionarMaterial, temMateriais, minerar, sortearDrops, valorItem, descreverItem, descreverBonus, conjuntosAtivos,
     NATAL, ehNatal, POCOES_XP, bonusPocaoXp, usarPocaoXp, PRESENTES, presenteAberto, presentesPendentes, anotarPresenca, itemPresente, receberPresente,
-    progressoMissao, registrarProgressoMissao, resgatarMissao, pecaDaMissao, premioMissaoTexto, ganhoMissaoTexto, missoesProntas,
+    progressoMissao, registrarProgressoMissao, valeParaMissao, pisoDaMissao, resgatarMissao, pecaDaMissao, premioMissaoTexto, ganhoMissaoTexto, missoesProntas,
     podeForjar, forjar, custoAprimorar, aprimorar, equipar, desequipar, descartar, bonusEquipamento,
     vizinhas, vagaPerto, premioBau, premioBauDungeon, premiosDeHoje, BAU_DUNGEON, xpParaSubir, xpMonstro, xpMonstroGrupo, normalizar, ganharXp, matizesUsadas, podeInvestir, investir, custoResetPontos, redistribuir, atributos,
     PONTOS_TELEPORTE, custoTeleporte, monstrosDe, monstrosVivos,

@@ -157,10 +157,13 @@ function alternarPainelPontos(cena) {
 function alternarPainelPersonagem(cena) { return alternarPainelPontos(cena); }
 
 // Etapas da prova da subclasse, usadas em Skills e em Missões
-function etapasProvaHtml(st) {
+function etapasProvaHtml(st, m) {
   if (!st.etapas) return '';
-  return `<ol class="etapas-prova">${st.etapas.map((e, i) => `<li class="${e.feita ? 'ok' : i === st.etapa && st.okNivel ? 'atual' : ''}"><span>${e.feita ? '✓ ' : ''}${e.txt} <b>${e.atual}/${e.meta}</b></span>${i === st.etapa && st.okNivel ? `<small>${e.onde}</small>` : ''}</li>`).join('')}</ol>`;
+  return `<ol class="etapas-prova">${st.etapas.map((e, i) => `<li class="${e.feita ? 'ok' : i === st.etapa && st.okNivel ? 'atual' : ''}"><span>${e.feita ? '✓ ' : ''}${e.txt} <b>${e.atual}/${e.meta}</b></span>${i === st.etapa && st.okNivel ? `<small>${e.onde}${m ? pisoMissaoTexto(m.etapas[i], m.nv) : ''}</small>` : ''}</li>`).join('')}</ol>`;
 }
+
+// "Falcão Solar Menor" da dungeon não vale para a missão do Nv 17: o cartão diz de que nível em diante conta
+const pisoMissaoTexto = (o, nv) => { const n = REGRAS.pisoDaMissao(o, nv); return n ? ` · Só contam os de Nv ${n} ou maior` : ''; };
 
 // ---------- 2. Menu de Skills / Habilidades (tecla K) ----------
 function alternarPainelSkills(cena) {

@@ -103,11 +103,11 @@ const HISTORIA = (() => {
         pagMis = Math.max(0, Math.min(pagMis, totalPag - 1));
         const cartao = ({ m, st }) => {
           const rec = REGRAS.premioMissaoTexto(m).map((t) => m.rec.peca && t.startsWith('1 peça') ? `<b style="color:${REGRAS.RARIDADES[m.rec.peca].cor}">${t}</b>` : /^1 runa/.test(t) ? `<b class="mis-runa">${t}</b>` : t).join(' · ');
-          const estado = st.feita ? 'Concluída ✓' : !st.okNivel ? `🔒 Abre no Nv ${m.nv}` : `Nv ${m.nv} · ${m.etapas ? `etapa ${st.etapa < 0 ? st.etapas.length : st.etapa + 1} de ${st.etapas.length}` : `${st.atual}/${st.meta}`}`;
+          const estado = st.feita ? 'Concluída ✓' : !st.okNivel ? `🔒 Abre no Nv ${m.nv}${st.jaConta ? ` · ${st.atual}/${st.meta}` : ''}` : `Nv ${m.nv} · ${m.etapas ? `etapa ${st.etapa < 0 ? st.etapas.length : st.etapa + 1} de ${st.etapas.length}` : `${st.atual}/${st.meta}`}`;
           return `<div class="card-missao ${st.feita ? 'feita' : !st.okNivel ? 'trancada' : st.pronta ? 'pronta' : ''}">
             <div class="mis-topo"><b>${m.nome}</b><small>${estado}</small></div>
-            <p>${m.desc}</p>${m.etapas && !st.feita ? etapasProvaHtml(st) : ''}
-            ${st.okNivel && !st.feita ? `<div class="mis-barra"><i style="width:${Math.round((st.atual / st.meta) * 100)}%"></i></div>` : ''}
+            <p>${m.desc}${m.tipos && !st.feita ? `<small class="mis-piso">${pisoMissaoTexto(m, m.nv).replace(' · ', '')}</small>` : ''}</p>${m.etapas && !st.feita ? etapasProvaHtml(st, m) : ''}
+            ${(st.okNivel || st.jaConta) && !st.feita ? `<div class="mis-barra"><i style="width:${Math.round((st.atual / st.meta) * 100)}%"></i></div>` : ''}
             <div class="mis-rodape">
               <small class="mis-rec">${rec}</small>
               ${st.pronta ? `<button data-resgatar="${m.id}">Resgatar</button>` : ''}
@@ -116,7 +116,7 @@ const HISTORIA = (() => {
         };
         const filtros = [['dia', 'Do dia'], ['abertas', 'Disponíveis'], ['trancadas', 'Bloqueadas'], ['feitas', 'Concluídas']];
         const vazio = { abertas: 'Você fez todas as missões do seu nível. Suba de nível para abrir as próximas.', trancadas: 'Nenhuma missão bloqueada. Você já abriu todas.', feitas: 'Nenhuma missão concluída ainda.' };
-        const nota = { abertas: 'Só conta o que você fizer depois que a missão abrir.', trancadas: 'Estas abrem quando você chegar ao nível indicado. Antes disso, nada conta.', feitas: '' };
+        const nota = { abertas: '', trancadas: 'Dá para receber quando você chegar ao nível indicado. As que mostram contagem já estão valendo; as outras começam a contar quando abrem.', feitas: '' };
         corpo = `
           ${msg ? `<p class="msg-painel">${msg}</p>` : ''}
           <div class="filtro-missoes" role="group" aria-label="Filtrar missões">${filtros.map(([id, nome]) => `<button type="button" data-filtro-mis="${id}" class="${filtroMis === id ? 'ativa' : ''}" aria-pressed="${filtroMis === id}">${nome}<small>${id === 'dia' ? `${doDia.filter((t) => t.pago).length}/3` : grupos[id].length}</small></button>`).join('')}</div>

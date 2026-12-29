@@ -476,7 +476,7 @@ class CenaCombate extends Phaser.Scene {
         o.x=a.x;o.y=a.y;
         o.sprite.setPosition(pt.x,pt.y+6).setVisible(a.vida>0).setDepth(prof(a.x,a.y)+0.45);
         o.aura.setPosition(pt.x,pt.y+4).setVisible(a.vida>0);
-        o.nome.setPosition(pt.x,pt.y-88).setText(a.nome+' · '+a.vida+'/'+a.vidaMax).setVisible(a.vida>0);
+        o.nome.pintar(a.nome,a.vida,a.vidaMax).setVisible(a.vida>0);
       }
     }
     // enfeite não pode segurar a vez: se uma animação falhar, a luta continua
@@ -626,6 +626,7 @@ class CenaCombate extends Phaser.Scene {
       const mo = this.sprites[mf.id];
       this.espada.setVisible(mf.vida > 0 && mo.visible && mo.alpha > 0.3 && !this.estado.fim).setPosition(mo.x, mo.y - (mo.displayHeight || 40) * mo.originY - 10);
     }
+    this.arrumarEtiquetas();
     if (!this.sprites || !this.livre || tempo - (this.arrastouEm || -9999) < 2500) return;
     this.centrarEm(this.meioDaLuta(), false);
   }
@@ -1623,6 +1624,35 @@ class CenaCombate extends Phaser.Scene {
   }
 
   // ---------- Aliados da Party na mesma arena (Realtime Broadcast) ----------
+  // Nome em cima e a vida numa barrinha embaixo, na largura de uma casa: com o grupo todo em volta do monstro, um não cobre o outro
+  etiquetaAliado(x, y) {
+    const L = 60, letra = (dy, tam, cor, traco) => this.add.text(0, dy, '', { fontFamily: '"Jersey 15", system-ui, sans-serif', fontSize: tam + 'px', color: cor, stroke: '#111114', strokeThickness: traco }).setOrigin(0.5).setResolution(3);
+    const nome = letra(-18, 15, '#9ef5c8', 3), num = letra(-6, 11, '#ffffff', 2);
+    const fundo = this.add.rectangle(0, -5, L - 8, 9, 0x14141a, 0.92).setStrokeStyle(1, 0x3a3a44), vida = this.add.rectangle(4 - L / 2, -5, L - 8, 7, 0x3fae74).setOrigin(0, 0.5);
+    const c = this.add.container(x, y, [fundo, vida, nome, num]).setDepth(65000);
+    c.pintar = (n, v, max) => {
+      const f = Math.max(0, Math.min(1, v / Math.max(1, max)));
+      nome.setText(n).setScale(1); nome.setScale(Math.min(1, L / nome.width));
+      num.setText(max > 1 ? `${v}/${max}` : ''); vida.setScale(f, 1).setFillStyle(f > 0.5 ? 0x3fae74 : f > 0.25 ? 0xc98a2b : 0xc23b3b);
+      return c;
+    };
+    return c;
+  }
+
+  // a cada quadro: a etiqueta acompanha o boneco e abre espaço para a espada do alvo e para a etiqueta da frente
+  arrumarEtiquetas() {
+    const L = 60, A = 25, e = this.espada?.visible ? this.espada : null, postas = [];
+    const l = [...(this.aliados?.values() || [])].filter((o) => o.sprite?.scene && o.nome?.scene && o.nome.visible).sort((a, b) => b.sprite.y - a.sprite.y);
+    for (const o of l) {
+      let x = o.sprite.x, y = o.sprite.y - 94;
+      if (e && y > e.y - 48 && y - A < e.y && Math.abs(x - e.x) < L / 2 + 13) {
+        if (Math.abs(x - e.x) > 8) x = e.x + Math.sign(x - e.x) * (L / 2 + 13); else y = e.y - 50;
+      }
+      for (const p of postas) if (Math.abs(p.x - x) < L && y > p.y - A && y - A < p.y) y = p.y - A;
+      o.nome.setPosition(x, y); postas.push(o.nome);
+    }
+  }
+
   adicionarAliadoArena(ev) {
     const id = String(ev.de || '');
     if (!id || this.aliados.has(id)) return;
@@ -1635,9 +1665,7 @@ class CenaCombate extends Phaser.Scene {
     const aura = this.add.ellipse(p.x, p.y + 4, 38, 18, 0x56d896, 0.24)
       .setStrokeStyle(1.8, 0x8ef2be, 0.9).setDepth(prof(ax, ay) - 0.1);
     const sprite = VISUAL.criar(this, p.x, p.y + 6, classe, ev.cor || ev.atrib?.primaria || 'neutro', 'E', ev.aparencia || null).setDepth(prof(ax, ay) + 0.45);
-    const nome = this.add.text(p.x, p.y - 88, `✦ ${ev.nome || 'Aliado'} · Nv ${ev.nivel || 1}`, {
-      fontFamily: '"Jersey 15", system-ui, sans-serif', fontSize: '15px', color: '#9ef5c8', stroke: '#111114', strokeThickness: 3,
-    }).setOrigin(0.5, 1).setDepth(65000).setResolution(2);
+    const nome = this.etiquetaAliado(p.x, p.y - 88).pintar(ev.nome || 'Aliado', ev.vida ?? 1, ev.vidaMax ?? 1);
     COSMETICO.vestir(this, sprite, ev.aparencia?.cosm);
     VISUAL.prepararGolpe(this, classe, ev.cor || ev.atrib?.primaria || 'neutro', ev.aparencia || null);
     this.aliados.set(id, { id, nomeTxt: ev.nome || 'Aliado', x: ax, y: ay, sprite, nome, aura });
@@ -1691,11 +1719,10 @@ class CenaCombate extends Phaser.Scene {
         const p = this.tela(ev.x, ev.y);
         al.sprite.setDepth(prof(ev.x, ev.y) + 0.45);
         this.tweens.add({ targets: al.sprite, x: p.x, y: p.y + 6, duration: 180 });
-        this.tweens.add({ targets: al.nome, x: p.x, y: p.y - 88, duration: 180 });
         if (al.aura) this.tweens.add({ targets: al.aura, x: p.x, y: p.y + 4, duration: 180 });
       }
       if (typeof ev.vida === 'number' && typeof ev.vidaMax === 'number') {
-        al.nome.setText(`✦ ${al.nomeTxt} · ${ev.vida}/${ev.vidaMax}`);
+        al.nome.pintar(al.nomeTxt, ev.vida, ev.vidaMax);
       }
       if (ev.habNome) {
         const pt = (typeof ev.alvoX === 'number' && typeof ev.alvoY === 'number') ? this.tela(ev.alvoX, ev.alvoY) : { x: al.sprite.x + 30, y: al.sprite.y - 20 };

@@ -11,12 +11,14 @@
 // (d25-1 vira d25-2), para o aviso voltar a aparecer. No máximo 9 linhas curtas por dia.
 const CORREIO = (() => {
   const NOVIDADES = [
-    { id: 'd28-3', data: '28/12/2026', titulo: 'Lutas mais ágeis', itens: [
+    { id: 'd28-4', data: '28/12/2026', titulo: 'Missões corrigidas e lutas mais ágeis', itens: [
+      'Missões do começo, como as de Borrão, agora contam desde 2 níveis antes de abrir. Você recebe o prêmio quando chegar ao nível da missão.',
+      'Missões: valem todas as versões do monstro pedido naquela região. Quando há um nível mínimo, o cartão avisa.',
+      'Guardião e Lâmina têm 2 pontos de energia a mais, porque precisam andar até o alvo.',
       'Lutas: menos espera entre um golpe e outro. O dano aparece na hora da batida, e a vez dos monstros passa mais rápido. A dificuldade é a mesma.',
-      'No começo da luta você já pode jogar. Os 5 segundos continuam para quem quer olhar a arena antes.',
-      'Quando a energia acaba e não há mais nada para fazer, a vez passa sozinha.',
+      'Você já pode jogar assim que a luta abre, e a vez passa sozinha quando a energia acaba e não há mais nada para fazer.',
       'Em grupo, seu personagem anda e arma o golpe assim que você toca.',
-      'A ordem dos jogadores no grupo agora fica numa faixa no topo, sem cobrir o monstro. Quem caiu aparece riscado.',
+      'A ordem dos jogadores no grupo agora fica numa faixa no topo, sem cobrir o monstro. O nome e a vida dos aliados não se misturam mais, e nenhum aliado fica invisível.',
       'Corrigido: em quatro mapas de nível alto, tocar num monstro podia abrir a luta com outro. Acontecia com quem deixou o jogo aberto desde antes da atualização do dia 25.',
       'O jogo agora avisa quando sai uma versão nova, com um botão para atualizar na hora.',
     ] },

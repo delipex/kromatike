@@ -284,7 +284,7 @@ const HUD = (() => {
         const st = REGRAS.progressoMissao(p, mAtiva);
         pill.hidden = false;
         pill.classList.toggle('pronta', st.pronta);
-        pill.innerHTML = !st.okNivel ? `<b>🔒 ${escapar(mAtiva.nome)}</b><small>Abre no Nv ${mAtiva.nv}</small>` : st.pronta
+        pill.innerHTML = !st.okNivel ? `<b>🔒 ${escapar(mAtiva.nome)}</b><small>Abre no Nv ${mAtiva.nv}${st.jaConta ? ` · <em>${st.atual}/${st.meta}</em>` : ''}</small>` : st.pronta
           ? `<b>★ ${escapar(mAtiva.nome)}</b><small>Pronta! Toque para receber</small>`
           : st.etapas?.[st.etapa] ? `<b>${escapar(mAtiva.nome)}</b><small class="tarefa">${escapar(st.etapas[st.etapa].txt)}</small><small><em>${st.etapas[st.etapa].atual}/${st.etapas[st.etapa].meta}</em> · etapa ${st.etapa + 1} de ${st.etapas.length}</small>`
             : `<b>${escapar(mAtiva.nome)}</b><small class="tarefa">${escapar(mAtiva.desc)}</small><small><em>${st.atual}/${st.meta}</em></small>`;

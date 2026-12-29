@@ -44,7 +44,7 @@ const TORRE_PRISMA = (() => {
         <ol class="torre-andares">${andares}</ol>
         ${corpo}
         <div class="torre-premios"><img src="arte/cosmeticos/capa_torre.png?v=b1" alt=""><div><b>${temManto ? 'Manto do Prisma: já é seu ✓' : `Andar ${T.MANTO}: Manto do Prisma`}</b><small>A cada ${T.MARCO} andares novos na semana: ${gotas(T.GOTAS)}. Os três primeiros do ranking ganham ${T.PODIO.slice(0, 2).map(gotas).join(', ')} e ${gotas(T.PODIO[2])}.</small></div></div>
-        <ul class="torre-regras"><li>A vida não volta entre os andares, e não há poção.</li><li>Cura e escudo valem metade lá dentro.</li><li>Da rodada ${T.FURIA_EM} em diante, os golpes dos monstros crescem.</li><li>Perder, fugir ou fechar o jogo no meio da luta encerra a subida. O recorde fica.</li></ul>`}`;
+        <ul class="torre-regras"><li>As lutas daqui não contam para as missões.</li><li>A vida não volta entre os andares, e não há poção.</li><li>Cura e escudo valem metade lá dentro.</li><li>Da rodada ${T.FURIA_EM} em diante, os golpes dos monstros crescem.</li><li>Perder, fugir ou fechar o jogo no meio da luta encerra a subida. O recorde fica.</li></ul>`}`;
       painel.querySelector('.fechar').onclick = () => painel.remove();
       painel.querySelectorAll('[data-aba]').forEach((b) => b.onclick = () => { aba = b.dataset.aba; msg = ''; desenhar(); });
       const rank = painel.querySelector('[data-rank]'); if (rank) mostrarRanking(cena, rank);
