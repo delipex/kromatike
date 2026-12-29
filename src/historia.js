@@ -33,16 +33,16 @@ const HISTORIA = (() => {
   };
 
   const CIDADES = [
-    { id: 'brasaforte', cor: '#d9573f', matiz: 'Rubro', nome: 'Brasaforte', tema: 'Fogo e sangue',
+    { id: 'brasaforte', fica: 'Saída oeste da Clareira Cinzenta', cor: '#d9573f', matiz: 'Rubro', nome: 'Brasaforte', tema: 'Fogo e sangue',
       desc: 'Cidade de forjas numa encosta de rocha quente, com ruas de pedra escura, brasas e acesso à Fornalha Profunda.',
       farma: 'Minério rubro, carvão vivo, escama de brasa', monstros: 'Salamandras, Cães de brasa, Golens de Basalto' },
-    { id: 'solaria', cor: '#e2c77e', matiz: 'Áureo', nome: 'Solária', tema: 'Luz e ordem',
+    { id: 'solaria', fica: 'Saída norte da Clareira Cinzenta', cor: '#e2c77e', matiz: 'Áureo', nome: 'Solária', tema: 'Luz e ordem',
       desc: 'Cidade de templos claros, muros dourados, sinos e campos de trigo ao sol.',
       farma: 'Âmbar, pó de luz, lasca de arenito', monstros: 'Mariposas de luz, Falcões Solares, Sentinelas de pedra' },
-    { id: 'marefunda', cor: '#7da6d8', matiz: 'Anil', nome: 'Maré Funda', tema: 'Gelo e maré',
+    { id: 'marefunda', fica: 'Saída sul da Margem Anil', cor: '#7da6d8', matiz: 'Anil', nome: 'Maré Funda', tema: 'Gelo e maré',
       desc: 'Porto num mar meio congelado, faróis antigos, névoa fria e a entrada do Santuário Submerso.',
       farma: 'Sal de geada, pérolas, casca de geada', monstros: 'Espíritos da maré, Caranguejos de geada, Serpentes de Geada' },
-    { id: 'vesperia', cor: '#a88ad0', matiz: 'Violeta', nome: 'Vespéria', tema: 'Vazio e veneno',
+    { id: 'vesperia', fica: 'Saída leste do Bosque das Cinzas', cor: '#a88ad0', matiz: 'Violeta', nome: 'Vespéria', tema: 'Vazio e veneno',
       desc: 'Cidade erguida no crepúsculo eterno de um pântano de cogumelos brilhantes.',
       farma: 'Ametista, seda de sombra, essência do vazio', monstros: 'Cogumelos Errantes, Sombras, Aranhas de veneno' },
   ];
@@ -106,7 +106,7 @@ const HISTORIA = (() => {
           const estado = st.feita ? 'Concluída ✓' : !st.okNivel ? `🔒 Abre no Nv ${m.nv}${st.jaConta ? ` · ${st.atual}/${st.meta}` : ''}` : `Nv ${m.nv} · ${m.etapas ? `etapa ${st.etapa < 0 ? st.etapas.length : st.etapa + 1} de ${st.etapas.length}` : `${st.atual}/${st.meta}`}`;
           return `<div class="card-missao ${st.feita ? 'feita' : !st.okNivel ? 'trancada' : st.pronta ? 'pronta' : ''}">
             <div class="mis-topo"><b>${m.nome}</b><small>${estado}</small></div>
-            <p>${m.desc}${m.tipos && !st.feita ? `<small class="mis-piso">${pisoMissaoTexto(m, m.nv).replace(' · ', '')}</small>` : ''}</p>${m.etapas && !st.feita ? etapasProvaHtml(st, m) : ''}
+            <p>${m.desc}${m.onde && !st.feita ? `<small class="mis-onde">${m.onde}</small>` : ''}${m.tipos && !st.feita ? `<small class="mis-piso">${pisoMissaoTexto(m, m.nv).replace(' · ', '')}</small>` : ''}</p>${m.etapas && !st.feita ? etapasProvaHtml(st, m) : ''}
             ${(st.okNivel || st.jaConta) && !st.feita ? `<div class="mis-barra"><i style="width:${Math.round((st.atual / st.meta) * 100)}%"></i></div>` : ''}
             <div class="mis-rodape">
               <small class="mis-rec">${rec}</small>
@@ -116,7 +116,7 @@ const HISTORIA = (() => {
         };
         const filtros = [['dia', 'Do dia'], ['abertas', 'Disponíveis'], ['trancadas', 'Bloqueadas'], ['feitas', 'Concluídas']];
         const vazio = { abertas: 'Você fez todas as missões do seu nível. Suba de nível para abrir as próximas.', trancadas: 'Nenhuma missão bloqueada. Você já abriu todas.', feitas: 'Nenhuma missão concluída ainda.' };
-        const nota = { abertas: '', trancadas: 'Dá para receber quando você chegar ao nível indicado. As que mostram contagem já estão valendo; as outras começam a contar quando abrem.', feitas: '' };
+        const nota = { abertas: 'O nome da área onde você está aparece no alto da tela, embaixo do nome do mapa.', trancadas: 'Dá para receber quando você chegar ao nível indicado. As que mostram contagem já estão valendo; as outras começam a contar quando abrem.', feitas: '' };
         corpo = `
           ${msg ? `<p class="msg-painel">${msg}</p>` : ''}
           <div class="filtro-missoes" role="group" aria-label="Filtrar missões">${filtros.map(([id, nome]) => `<button type="button" data-filtro-mis="${id}" class="${filtroMis === id ? 'ativa' : ''}" aria-pressed="${filtroMis === id}">${nome}<small>${id === 'dia' ? `${doDia.filter((t) => t.pago).length}/3` : grupos[id].length}</small></button>`).join('')}</div>
@@ -165,7 +165,7 @@ const HISTORIA = (() => {
           <p class="nota">Rota completa de evolução do Nv 1 ao Nv 60 — e onde caçar Relíquias exclusivas (não craftáveis).</p>
           <div class="lista-cidades">${etapasUp}</div>
           <h3>Relíquias Exclusivas de Drop</h3>
-          <p class="nota">Caem com baixa chance (3,5% a 16%) em monstros fortes, mini-chefes e chefes. Não podem ser forjadas — apenas aprimoradas (+1 a +5).</p>
+          <p class="nota">Caem com chance bem baixa (0,3% a 3%) em monstros fortes, minichefes e chefes. Não dá para fabricar, só aprimorar (+1 a +5).</p>
           <div class="lista-rels">${rels}</div>`;
       } else if (aba === 'notas') {
         const dropRelLinhas = Object.entries(REGRAS.DROP_RELIQUIAS || {}).filter(([mid]) => !REGRAS.MONSTROS[mid]?.molde).map(([mid, arr]) => {
@@ -234,6 +234,7 @@ const HISTORIA = (() => {
               <div class="card-cidade ${zona === c.id ? 'atual' : ''}" style="--c:${c.cor}">
                 <div class="cid-topo"><b>${c.nome}</b><small>${c.matiz} · ${c.tema}${zona === c.id ? ' · Você está aqui' : ''}</small></div>
                 <p>${c.desc}</p>
+                <small><b>Como chegar:</b> ${c.fica} · ${HUD.faixaTxt(c.id)}</small>
                 <small><b>Materiais:</b> ${c.farma}</small>
                 <small><b>Monstros:</b> ${c.monstros}</small>
               </div>`).join('')}
@@ -281,7 +282,7 @@ const HISTORIA = (() => {
           { n: 3, tit: 'As Quatro Cidades', ok: ['brasaforte', 'solaria', 'marefunda', 'vesperia'].includes(zona) || !!(p && p.nivel >= 5),
             txt: 'Visite Brasaforte, Solária, Maré Funda e Vespéria para coletar os fragmentos e materiais das quatro cores.' },
           { n: 4, tit: 'A Cripta Desbotada', ok: zona === 'cripta' || !!(p && p.nivel >= 9),
-            txt: 'Encontre a entrada no Bosque das Cinzas e enfrente o Arauto Desbotado no fundo da Cripta (Nv 9+).' },
+            txt: 'Encontre a entrada no Bosque das Cinzas e enfrente o Arauto Desbotado no fundo da Cripta, na faixa Nv 10–19.' },
           { n: 5, tit: desbloqueouVirada ? 'A Virada: O Cinzento' : 'Capítulo V · Selado', ok: desbloqueouVirada, selado: !desbloqueouVirada,
             txt: desbloqueouVirada
               ? 'O Arauto não abriu a Caixa por inveja. Abriu para salvar as cores de algo que vinha de dentro dela: o Cinzento, a coisa que come cor. O Desbotamento foi o preço da fuga — e a Caixa, agora, está vazia, mas não está fechada.'
@@ -364,7 +365,7 @@ const HISTORIA = (() => {
         <div class="gemas-linha"><i class="g-rubro"></i><i class="g-aureo"></i><i class="g-anil"></i><i class="g-violeta"></i></div>
         <h2>A Caixa Aberta</h2>
         <p>No coração de <b>Prisma</b> descansava a <b>Caixa das Cores</b> — até que o <b>Arauto</b> a abriu diante de todos na Festa da Primeira Luz. As quatro cores fugiram para os confins do reino, e tudo o que ficou para trás desbotou no cinza.</p>
-        <p>Você é um <b>Portador</b>: nasceu com cor nos olhos. Explore o mundo cinza, visite as quatro cidades das cores, forje seu equipamento e descubra o que se esconde na <b>Cripta Desbotada</b>.</p>
+        <p>Você é um <b>Portador</b>: nasceu com cor nos olhos. Explore o mundo cinza, visite as quatro cidades que guardaram a cor (<b>Brasaforte</b>, <b>Maré Funda</b>, <b>Solária</b> e <b>Vespéria</b>), forje seu equipamento e descubra o que se esconde na <b>Cripta Desbotada</b>.</p>
         <div class="prologo-acoes">
           <button class="btn-prologo-ler" type="button">Ler Crônicas</button>
           <button class="btn-prologo-ir" type="button">Começar jornada</button>

@@ -574,6 +574,13 @@ for(const f of fs.readdirSync('src').filter(f=>f.endsWith('.js')))
     for(const [z,n] of Object.entries(nomes))if(txt.includes(n)){const l=ctx.z[z].monstros.filter(x=>e.tipos.some(q=>esp(q)===esp(x.tipo)));
       if(!/(Nv|nível) \d/.test(txt))assert.ok(l.every(x=>R.valeParaMissao(e,'matar',x.tipo,m.nv)||R.MONSTROS[x.tipo].nivel<piso),m.id+' deixa de fora bicho de '+n);}}
   for(const t in R.MONSTROS)assert.ok(!/(\S+) \1$/.test(R.MONSTROS[t].nome),'nome repetido: '+R.MONSTROS[t].nome);
+  // lugar citado existe com aquele nome: toda caça diz um mapa ou dungeon de verdade, toda área citada está no mapa e no canto que o texto diz, e raid avisa que pede Party
+  {const Z=vm.runInContext('ZONAS',ctx),mapas=Object.values(Z).map(z=>z.nome),curto=/Clareira|Bosque|Margem|Cidadela|Fenda|Santuário/,lado={NO:'noroeste',NL:'nordeste',SO:'sudoeste',SL:'sudeste'};let areas=0;
+  for(const m of M)for(const e of m.etapas||[m]){const txt=(e.txt||m.desc)+' '+(e.onde||'');assert.ok(!/cidades? das cores|mesma dungeon|fronteiras/.test(txt),m.id+' cita lugar que não existe');
+    if(e.tipos)assert.ok(mapas.some(n=>txt.includes(n))||curto.test(txt),m.id+' não diz onde: '+txt);
+    if(e.tipos?.some(t=>R.MONSTROS[t].raid&&!R.MONSTROS[t].mundial))assert.ok(/Party com 3/.test(txt),m.id+' não avisa que pede Party');
+    for(const z of Object.values(Z))for(const [c,a] of Object.entries(z.subzonas||{}))if(txt.includes(a)){areas++;assert.ok(txt.includes(z.nome),m.id+' cita '+a+' sem o mapa');assert.ok(txt.includes(lado[c]),m.id+': '+a+' fica no '+lado[c])}}
+  assert.ok(areas>=12,'só '+areas+' áreas');}
   // nome de monstro citado em missão existe mesmo no jogo
   for(const x of ['Alfa Cinzento','Corvo Ancião','Espectro da Maré','Colosso de Brasa','Leviatã de Geada','Guardião do Sol'])assert.ok(!M.some(m=>JSON.stringify(m).includes(x)),'missão cita '+x);}
   // cada missão, feita do começo ao fim, na ordem, fica pronta e paga uma vez só

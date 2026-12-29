@@ -138,6 +138,8 @@ const HUD = (() => {
       const canto = (p.y < meio ? 'N' : 'S') + (p.x < meio ? 'O' : 'L'), nv = sz && cantosDe(c)[canto];
       const nomeSub = sz ? sz[canto] + (nv ? ` · Nv ${nv[0]}${nv[1] > nv[0] ? '–' + nv[1] : ''}` : '') : '';
       const bichos = c?.salasDungeon && c.monstros, conta = bichos ? `☠ ${bichos.filter((m) => !m.vivo).length}/${bichos.length} · ` : ''; // quantos já caíram nesta incursão
+      const area = nomeSub || conta.replace(' · ', ' vencidos'), elArea = $('hud-area');
+      if (elArea && elArea.textContent !== area) elArea.textContent = area; // o nome da área citada nas missões, ou quantos já caíram na dungeon
       $('hud-coord').textContent = conta + `${nomeSub ? nomeSub + ' · ' : ''}${p.x}, ${p.y}`;
     });
     game.events.on('hud:aviso', aviso);
